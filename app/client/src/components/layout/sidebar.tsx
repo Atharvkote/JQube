@@ -30,6 +30,7 @@ import {
   Command,
   Package,
   PackagePlus,
+  Scan,
 } from 'lucide-react';
 
 import { Input } from '../ui/input';
@@ -148,6 +149,7 @@ export default function Sidebar({
       items: [
         { id: 'create-qube', name: 'Create Qube', path: '/create-qube', icon: PackagePlus },
         { id: 'manage-qube', name: 'Manage Qube', path: '/manage-qube', icon: Package },
+        { id: 'scan-qube', name: 'Scan Qube', path: '/scan-qube', icon: Scan },
       ],
     },
     {
@@ -181,7 +183,7 @@ export default function Sidebar({
 
       {/* Desktop & Mobile Sidebar Container */}
       <aside
-        className={`fixed  top-0 bottom-0 left-0 z-50 flex flex-col bg-[#07080B] text-[#A1A1AA] border-r border-[#FF3B3B]/10 shadow-2xl backdrop-blur-md transition-all duration-200 ease-in-out lg:static ${isMobileOpen ? 'translate-x-0 w-52' : '-translate-x-full lg:translate-x-0'
+        className={`fixed top-0 bottom-0 left-0 z-30 lg:z-10 flex flex-col bg-[#07080B] text-[#A1A1AA] border-r border-[#FF3B3B]/10 shadow-2xl backdrop-blur-md transition-all duration-200 ease-in-out lg:static ${isMobileOpen ? 'translate-x-0 w-52' : '-translate-x-full lg:translate-x-0'
           } ${isCollapsed && !isMobileOpen ? 'lg:w-14' : 'lg:w-52'}`}
         aria-label="Main Navigation"
       >

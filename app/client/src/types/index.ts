@@ -408,6 +408,10 @@ export interface GithubRepo {
   stargazers_count: number;
   forks_count: number;
   default_branch: string;
+  topics?: string[];
+  license?: { name: string; spdx_id?: string; key?: string } | string | null;
+  fork?: boolean;
+  qube?: Qube;
 }
 
 /** A Qube — an imported GitHub repository linked to this JQube workspace */

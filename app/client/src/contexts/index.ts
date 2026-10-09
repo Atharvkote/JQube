@@ -32,12 +32,17 @@ export interface AppContextValue {
     // repositories
     repositories: Repository[];
     triggerScan: (repoId: string) => void;
+    refreshRepositories?: () => Promise<void>;
+    repoLoading?: boolean;
 
     // vulnerabilities
     vulnerabilities: Vulnerability[];
+    refreshVulnerabilities?: () => Promise<void>;
 
     // scan history
     scanHistory: ScanHistoryItem[];
+    refreshScans?: () => Promise<void>;
+    scanLoading?: boolean;
 
     // notifications
     notifications: Notification[];

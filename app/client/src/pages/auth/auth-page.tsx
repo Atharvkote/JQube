@@ -84,7 +84,9 @@ export default function AuthPage() {
     try {
       await login(loginForm);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Login failed. Please try again.';
+      const msg =
+        (err as any)?.response?.data?.message ||
+        (err instanceof Error ? err.message : 'Login failed. Please try again.');
       setErrorMessage(msg);
     } finally {
       setLoading(false);
@@ -125,7 +127,9 @@ export default function AuthPage() {
         navigate(`/verify-email?email=${encodeURIComponent(registerForm.email)}`);
       }, 1500);
     } catch (err: unknown) {
-      const msg = err instanceof Error ? err.message : 'Registration failed.';
+      const msg =
+        (err as any)?.response?.data?.message ||
+        (err instanceof Error ? err.message : 'Registration failed.');
       setErrorMessage(msg);
       toast.error(msg);
     } finally {

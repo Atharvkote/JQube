@@ -107,8 +107,9 @@ export function AuthProvider({ children }: AuthProviderProps) {
         }
         setIsLoggedIn(true);
       }
-    } catch (error) {
-      toast.error("Invalid user name or password", { description: "Please try again!" });
+    } catch (error: any) {
+      const msg = error?.response?.data?.message || "Invalid username or password";
+      toast.error(msg, { description: "Please try again!" });
       setIsLoggedIn(false);
       throw error;
     } finally {

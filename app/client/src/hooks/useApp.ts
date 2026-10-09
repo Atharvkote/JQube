@@ -35,12 +35,17 @@ export function useApp(): AppContextValue {
       // repositories context
       repositories: repo.repositories,
       triggerScan: repo.triggerScan,
+      refreshRepositories: repo.refreshRepositories,
+      repoLoading: repo.loading,
 
       // vulnerabilities context
       vulnerabilities: scan.vulnerabilities,
+      refreshVulnerabilities: scan.refreshVulnerabilities,
 
       // scan history context
       scanHistory: scan.scanHistory,
+      refreshScans: scan.refreshScans,
+      scanLoading: scan.loading,
 
       // notifications context
       notifications: notify.notifications,

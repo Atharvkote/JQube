@@ -19,6 +19,7 @@ function DiffViewerComponent({
 }: DiffViewerProps) {
   const [copied, setCopied] = useState(false);
   const [showDiff, setShowDiff] = useState(true);
+  const [isSplit, setIsSplit] = useState(splitView);
 
   const handleCopyFixed = async () => {
     await navigator.clipboard.writeText(newCode);
@@ -82,6 +83,13 @@ function DiffViewerComponent({
 
         <div className="flex items-center gap-2">
           <button
+            onClick={() => setIsSplit(!isSplit)}
+            className="px-2.5 py-1 text-[11px] font-mono text-[#A1A1AA] hover:text-white bg-[#0F1117] hover:bg-[#FF3B3B]/10 rounded-lg border border-[#FF3B3B]/15 transition-colors"
+            title="Toggle Split / Unified view"
+          >
+            {isSplit ? 'Inline View' : 'Side-by-Side'}
+          </button>
+          <button
             onClick={() => setShowDiff(!showDiff)}
             className="p-1.5 text-[#A1A1AA] hover:text-white bg-[#0F1117] hover:bg-[#FF3B3B]/10 rounded-lg border border-[#FF3B3B]/15 transition-colors"
             title={showDiff ? 'Hide diff' : 'Show diff'}
@@ -117,7 +125,7 @@ function DiffViewerComponent({
           <ReactDiffViewer
             oldValue={oldCode}
             newValue={newCode}
-            splitView={splitView}
+            splitView={isSplit}
             useDarkTheme
             styles={customStyles}
             leftTitle="Original Vulnerable Code"

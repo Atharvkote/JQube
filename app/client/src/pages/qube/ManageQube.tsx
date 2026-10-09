@@ -25,6 +25,7 @@ import {
   Inbox,
   Clock,
   ShieldCheck,
+  ShieldAlert,
   Activity,
   LayoutGrid,
   LayoutList
@@ -109,16 +110,16 @@ function StatCard({ icon: Icon, label, value, delay = 0 }: StatCardProps) {
       initial={{ opacity: 0, y: 12 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, duration: 0.4 }}
-      className="relative overflow-hidden rounded-2xl border border-white/[0.07] bg-[#181C24]/80 backdrop-blur-md p-4
-                 hover:border-[#FF3B3B]/25 hover:shadow-[0_0_24px_rgba(255,59,59,0.07)] transition-all duration-300"
+      className="relative overflow-hidden rounded-xl border border-white/[0.08] bg-[#12161D] p-3.5
+                 hover:border-[#FF3B3B]/30 hover:shadow-[0_0_24px_rgba(255,59,59,0.07)] transition-all duration-300"
     >
       <div className="absolute top-0 right-0 w-20 h-20 bg-[#FF3B3B]/5 rounded-full blur-2xl pointer-events-none" />
       <div className="flex items-center gap-3">
-        <div className="p-2 rounded-xl bg-[#FF3B3B]/10 border border-[#FF3B3B]/20 text-[#FF3B3B] shrink-0">
+        <div className="p-2 rounded-lg bg-[#FF3B3B]/10 border border-[#FF3B3B]/20 text-[#FF3B3B] shrink-0">
           <Icon className="w-4 h-4" />
         </div>
         <div>
-          <p className="text-xl font-black text-white">{value}</p>
+          <p className="text-xl font-black font-mono text-white">{value}</p>
           <p className="text-[11px] text-[#8E939E] font-medium">{label}</p>
         </div>
       </div>
@@ -178,26 +179,23 @@ function EditModal({ qube, onSave, onClose }: EditModalProps) {
         transition={{ duration: 0.25 }}
         className="relative w-full max-w-md"
       >
-        {/* Decorative offset border */}
-        <div className="absolute -top-2.5 -right-2.5 bottom-2.5 left-2.5 border border-[#FF3B3B]/35 rounded-3xl pointer-events-none -z-10 shadow-[0_0_35px_rgba(255,59,59,0.15)]" />
-
-        <div className="bg-[#121620] border border-[#FF3B3B]/25 rounded-3xl p-6 shadow-[0_0_50px_-10px_rgba(0,0,0,0.9)] relative overflow-hidden">
+        <div className="bg-[#0E121A] border border-white/[0.1] rounded-xl p-6 shadow-2xl relative overflow-hidden">
           <div className="absolute top-0 right-0 w-28 h-28 bg-[#FF3B3B]/8 rounded-full blur-3xl pointer-events-none" />
 
           {/* Header */}
           <div className="flex items-start justify-between mb-5">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-[#FF3B3B]/10 border border-[#FF3B3B]/20 text-[#FF3B3B]">
+              <div className="p-2 rounded-lg bg-[#FF3B3B]/10 border border-[#FF3B3B]/20 text-[#FF3B3B]">
                 <Pencil className="w-4 h-4" />
               </div>
               <div>
                 <h3 className="text-base font-black text-white">Edit Qube Info</h3>
-                <p className="text-[11px] text-[#8E939E]">{qube.fullName}</p>
+                <p className="text-[11px] text-[#8E939E] font-mono">{qube.fullName}</p>
               </div>
             </div>
             <button
               onClick={onClose}
-              className="p-1.5 rounded-lg text-[#71717A] hover:text-white hover:bg-white/5 transition-colors"
+              className="p-1.5 rounded-lg text-[#71717A] hover:text-white hover:bg-white/5 transition-colors cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -322,15 +320,13 @@ function RemoveModal({ qube, onConfirm, onClose }: RemoveModalProps) {
         transition={{ duration: 0.25 }}
         className="relative w-full max-w-sm"
       >
-        <div className="absolute -top-2.5 -right-2.5 bottom-2.5 left-2.5 border border-red-700/40 rounded-3xl pointer-events-none -z-10 shadow-[0_0_35px_rgba(255,59,59,0.12)]" />
-
-        <div className="bg-[#121620] border border-red-700/30 rounded-3xl p-6 shadow-[0_0_50px_-10px_rgba(0,0,0,0.9)] relative overflow-hidden">
-          <div className="absolute top-0 right-0 w-28 h-28 bg-red-600/8 rounded-full blur-3xl pointer-events-none" />
+        <div className="bg-[#0E121A] border border-red-500/30 rounded-xl p-6 shadow-2xl relative overflow-hidden">
+          <div className="absolute top-0 right-0 w-28 h-28 bg-red-600/10 rounded-full blur-3xl pointer-events-none" />
 
           {/* Header */}
           <div className="flex items-start justify-between mb-4">
             <div className="flex items-center gap-3">
-              <div className="p-2 rounded-xl bg-red-500/10 border border-red-500/25 text-red-400">
+              <div className="p-2 rounded-lg bg-red-500/10 border border-red-500/25 text-red-400">
                 <Trash2 className="w-4 h-4" />
               </div>
               <div>
@@ -341,14 +337,14 @@ function RemoveModal({ qube, onConfirm, onClose }: RemoveModalProps) {
             <button
               onClick={onClose}
               disabled={removing}
-              className="p-1.5 rounded-lg text-[#71717A] hover:text-white hover:bg-white/5 transition-colors disabled:opacity-50"
+              className="p-1.5 rounded-lg text-[#71717A] hover:text-white hover:bg-white/5 transition-colors disabled:opacity-50 cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
           </div>
 
           {/* Content */}
-          <div className="mb-5 p-3.5 rounded-xl bg-red-500/5 border border-red-500/15">
+          <div className="mb-5 p-3.5 rounded-lg bg-red-500/5 border border-red-500/15">
             <p className="text-xs text-[#A1A1AA] leading-relaxed">
               Are you sure you want to remove{' '}
               <span className="font-bold text-white">"{qube.qubeName}"</span>?{' '}
@@ -365,8 +361,8 @@ function RemoveModal({ qube, onConfirm, onClose }: RemoveModalProps) {
               type="button"
               onClick={onClose}
               disabled={removing}
-              className="flex-1 py-2.5 rounded-xl bg-[#0A0D13] border border-white/10 text-[#A1A1AA]
-                         hover:text-white hover:border-white/20 text-xs font-bold transition-all disabled:opacity-50"
+              className="flex-1 py-2.5 rounded-lg bg-[#0A0D13] border border-white/10 text-[#A1A1AA]
+                         hover:text-white hover:border-white/20 text-xs font-bold transition-all disabled:opacity-50 cursor-pointer"
             >
               Cancel
             </button>
@@ -374,10 +370,10 @@ function RemoveModal({ qube, onConfirm, onClose }: RemoveModalProps) {
               type="button"
               onClick={handleConfirm}
               disabled={removing}
-              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-xl
+              className="flex-1 flex items-center justify-center gap-2 py-2.5 rounded-lg
                          bg-gradient-to-r from-red-600 to-red-700 hover:brightness-110
                          text-white font-bold text-xs uppercase tracking-wider
-                         transition-all shadow-md shadow-red-600/20 disabled:opacity-50"
+                         transition-all shadow-md shadow-red-600/20 disabled:opacity-50 cursor-pointer"
             >
               {removing ? (
                 <div className="w-3.5 h-3.5 border-2 border-t-white border-r-transparent rounded-full animate-spin" />
@@ -407,69 +403,142 @@ interface QubeCardProps {
 }
 
 function QubeCard({ qube, onEdit, onRemove, onScan, index, githubProfile, viewMode = 'list' }: QubeCardProps) {
+  const navigate = useNavigate();
   const status = STATUS_CONFIG[qube.status] ?? STATUS_CONFIG.Inactive;
   const langColor = LANG_COLORS[qube.language ?? ''] ?? '#71717A';
 
   if (viewMode === 'grid') {
     return (
       <motion.div
-        initial={{ opacity: 0, scale: 0.9 }}
+        initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        exit={{ opacity: 0, scale: 0.9 }}
+        exit={{ opacity: 0, scale: 0.95 }}
         transition={{ delay: index * 0.05, duration: 0.35 }}
-        className="flex flex-col items-center justify-center p-6 pt-10 border border-white/[0.05] bg-[#121620]/40 hover:bg-[#181C24]/80 transition-all rounded-3xl group"
+        className="flex flex-col p-5 border border-white/[0.08] bg-[#0E121A]/85 hover:bg-[#131722] hover:border-[#FF3B3B]/40 transition-all rounded-xl shadow-xl group relative overflow-visible hover:z-50 pt-6"
       >
-        <Folder
-          color={langColor === '#71717A' ? '#FF3B3B' : langColor}
-          size={1.6}
-          className="mb-8 z-10"
-          items={[
-            <div key="item-1" className="w-full h-full p-1.5 flex flex-col items-center justify-center gap-1.5 bg-[#07090D]/50 text-[#FF3B3B] hover:text-white hover:bg-[#FF3B3B]/20 cursor-pointer transition-all" onClick={(e) => { e.stopPropagation(); onEdit(qube); }}>
-              <FaEdit className="w-4 h-4" />
-              <span className="text-[7px] font-black tracking-widest uppercase">Edit</span>
-            </div>,
-            <div key="item-3" className="w-full h-full p-1.5 flex flex-col items-center justify-center gap-1.5 bg-[#07090D] shadow-inner text-red-500 hover:text-white hover:bg-red-500/20 cursor-pointer transition-all" onClick={(e) => { e.stopPropagation(); onRemove(qube); }}>
-              <FaTrash className="w-4 h-4" />
-              <span className="text-[7px] font-black tracking-widest uppercase">Delete</span>
-            </div>,
-            <div key="item-2" className="w-full h-full p-1.5 flex flex-col items-center justify-center gap-1.5 bg-[#07090D]/50 text-[#3B82F6] hover:text-white hover:bg-[#3B82F6]/20 cursor-pointer transition-all" onClick={(e) => { e.stopPropagation(); onScan(qube); }}>
-              <SiVultr className="w-4 h-4" />
-              <span className="text-[7px] font-black tracking-widest uppercase">Scan</span>
-            </div>,
+        {/* Subtle hover glow */}
+        <div className="absolute top-0 right-0 w-32 h-32 bg-[#FF3B3B]/[0.03] rounded-full blur-2xl pointer-events-none group-hover:bg-[#FF3B3B]/[0.08] transition-all" />
 
-          ]}
-        />
-        {/* Repo Details Below Folder */}
-        <div className="w-full z-0 mt-4 relative flex flex-col items-center">
-          <div className="flex items-center gap-2 mb-0.5">
-            <h3 className="text-[15px] font-black text-white truncate max-w-[140px] text-center tracking-tight">{qube.qubeName}</h3>
-            {qube.visibility === 'private' ? (
-              <span className="p-0.5 rounded-md bg-amber-500/10 border border-amber-500/20 shadow-sm shadow-amber-500/10">
-                <Lock className="w-3 h-3 text-amber-500 shrink-0" />
-              </span>
-            ) : (
-              <span className="p-0.5 rounded-md bg-blue-500/10 border border-blue-500/20 shadow-sm shadow-blue-500/10">
-                <Globe className="w-3 h-3 text-blue-500 shrink-0" />
-              </span>
-            )}
+        {/* ── Top Section: Folder on Left, Qube Name on Right ── */}
+        <div className="flex items-start gap-5 sm:gap-6 z-30 w-full mb-3">
+          {/* Left: Folder component aligned to left with generous space */}
+          <div className="shrink-0 w-[145px] sm:w-[160px] h-[105px] flex items-center justify-start overflow-visible pt-1 pl-2 z-30">
+            <Folder
+              color={langColor === '#71717A' ? '#FF3B3B' : langColor}
+              size={1.3}
+              className="z-50 origin-left"
+              items={[
+                <div key="item-1" className="w-full h-full p-1.5 flex flex-col items-center justify-center gap-1 bg-gradient-to-r from-[#22C55E]/20 to-green-900/10 border border-[#22C55E]/30 hover:bg-[#22C55E]/20 hover:border-[#22C55E]/60 hover:bg-[#22C55E]/20 text-[#22C55E] hover:text-white transition-all cursor-pointer rounded-lg border border-[#22C55E]/30 hover:border-[#22C55E] shadow-md shadow-black/80 group/tab select-none" onClick={(e) => { e.stopPropagation(); onEdit(qube); }} title="Edit Qube Configuration">
+                  <FaEdit className="w-3.5 h-3.5 transition-transform group-hover/tab:scale-110" />
+                  <span className="text-[8px] font-black font-mono tracking-wider uppercase">EDIT</span>
+                </div>,
+                <div key="item-2" className="w-full h-full p-1.5 flex flex-col items-center justify-center gap-1 bg-gradient-to-r from-[#3a74b6]/20 to-blue-900/10 border border-[#3a74b6]/30 hover:bg-[#3a74b6]/20 hover:border-[#3a74b6]/60 hover:bg-blue-600/25 text-[#3B82F6] hover:text-white transition-all cursor-pointer rounded-lg border border-blue-500/30 hover:border-blue-400 shadow-md shadow-black/80 group/tab select-none" onClick={(e) => { e.stopPropagation(); onScan(qube); }} title="Trigger Security Scan">
+                  <SiVultr className="w-3.5 h-3.5 transition-transform group-hover/tab:scale-110" />
+                  <span className="text-[8px] font-black font-mono tracking-wider uppercase text-blue-400 group-hover/tab:text-white">SCAN</span>
+                </div>,
+                <div key="item-3" className="w-full h-full z-50 p-1.5 flex flex-col items-center justify-center gap-1 bg-gradient-to-r from-[#FF3B3B]/20 to-red-900/10 border border-[#FF3B3B]/30 hover:bg-[#FF3B3B]/20 hover:border-[#FF3B3B]/60  hover:bg-red-600/25 text-red-500 hover:text-white transition-all cursor-pointer rounded-lg border border-red-500/30 hover:border-red-400 shadow-md shadow-black/80 group/tab select-none" onClick={(e) => { e.stopPropagation(); onRemove(qube); }} title="Delete Qube Instance">
+                  <FaTrash className="w-3.5 h-3.5 transition-transform group-hover/tab:scale-110" />
+                  <span className="text-[8px] font-black font-mono tracking-wider uppercase text-red-400 group-hover/tab:text-white">DELETE</span>
+                </div>,
+              ]}
+            />
           </div>
 
-          <p className="text-[10px] text-[#71717A] font-mono mb-3">{qube.repoOwner}</p>
+          {/* Right: Qube Name & Core Identifiers */}
+          <div className="flex-1 min-w-0 flex flex-col pt-0.5 justify-center">
+            <div className="flex items-center gap-2 mb-1">
+              <h3 className="text-base font-black text-white truncate tracking-tight group-hover:text-[#FF3B3B] transition-colors leading-tight font-sans" title={qube.qubeName}>
+                {qube.qubeName}
+              </h3>
+              {qube.visibility === 'private' && (
+                <span className="p-0.5 rounded bg-red-500/10 border border-red-500/25 shrink-0" title="Private Repository">
+                  <Lock className="w-3 h-3 text-red-400" />
+                </span>
+              )}
+            </div>
 
-          <div className="flex flex-wrap items-center justify-center gap-2 text-[10px] text-white font-bold w-full">
-            <span className="flex items-center gap-1.5 bg-[#FF3B3B]/10 border border-[#FF3B3B]/20 text-[#FF3B3B] px-2 py-1 rounded-md">
-              <GitBranch className="w-3 h-3" /> <span className="truncate max-w-[80px]">{qube.defaultBranch}</span>
+            {/* Repo Owner & Full Name */}
+            <p className="text-[11px] text-[#A1A1AA] font-mono truncate" title={qube.fullName || `${qube.repoOwner}/${qube.repoName}`}>
+              {qube.fullName || `${qube.repoOwner}/${qube.repoName}`}
+            </p>
+
+            <div className="flex items-center gap-2 mt-2 flex-wrap">
+              <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] uppercase font-mono font-bold border ${status.badgeClass}`}>
+                <span className={`w-1 h-1 rounded-full ${status.dotClass}`} />
+                {status.label}
+              </span>
+              <span className="text-[10px] text-[#71717A] font-mono">
+                Updated {formatRelativeDate(qube.updatedAt)}
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {/* ── Middle Section: All other info below (Description, Branch, Language) ── */}
+        <div className="pt-3 border-t border-white/[0.06] space-y-2.5 z-0 flex-1">
+          {qube.description ? (
+            <p className="text-xs text-[#8E939E] line-clamp-2 leading-relaxed">
+              {qube.description}
+            </p>
+          ) : (
+            <p className="text-xs text-[#52525B] italic">No repository description provided</p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-2 text-[10px] font-bold">
+            <span className="flex items-center gap-1.5 bg-[#FF3B3B]/10 border border-[#FF3B3B]/20 text-[#FF3B3B] px-2 py-1 rounded-md font-mono">
+              <GitBranch className="w-3 h-3" />
+              <span className="truncate max-w-[120px]">{qube.defaultBranch}</span>
             </span>
             <span className="flex items-center gap-1.5 bg-white/5 border border-white/10 px-2 py-1 rounded-md text-[#A1A1AA]">
-              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: langColor }}></span>
+              <span className="w-2 h-2 rounded-full" style={{ backgroundColor: langColor }} />
               {qube.language || 'Code'}
             </span>
           </div>
+        </div>
 
-          <a href={qube.githubUrl} target="_blank" rel="noopener noreferrer" className="mt-4 flex items-center justify-center gap-2 px-3 py-2 rounded-lg bg-gradient-to-r from-[#FF3B3B]/20 to-red-900/10 border border-[#FF3B3B]/30 hover:bg-[#FF3B3B]/10 hover:border-[#FF3B3B]/60 transition-all duration-300 text-[11px] font-black tracking-widest uppercase text-white group w-full">
-            <span className="text-[#FF3B3B] font-mono text-sm tracking-tighter group-hover:animate-pulse">{'>_'}</span>
-            <span className="[text-shadow:1px_0px_0px_rgba(255,59,59,0.5)]">View Code</span>
+        {/* ── Bottom Section: Action Buttons (View Code, Scan History, Findings, Reports) ── */}
+        <div className="mt-4 pt-3 border-t border-white/[0.06] grid grid-cols-2 sm:grid-cols-4 gap-2 z-10">
+          {/* View Code */}
+          <a
+            href={qube.githubUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-gradient-to-r from-[#FF3B3B]/20 to-red-900/10 border border-[#FF3B3B]/30 hover:bg-[#FF3B3B]/20 hover:border-[#FF3B3B]/60  hover:bg-[#FF3B3B]/15 border border-white/[0.08] hover:border-[#FF3B3B]/40 text-[#A1A1AA] hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider group/btn"
+            title="View Source on GitHub"
+          >
+            <span className="text-[#FF3B3B] font-mono font-bold text-xs group-hover/btn:animate-pulse">{'>_'}</span>
+            <span className="truncate"> Code</span>
           </a>
+
+          {/* Scan History */}
+          <button
+            onClick={() => navigate('/scan-history')}
+            className="flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-gradient-to-r from-[#FF3B3B]/20 to-red-900/10 border border-[#FF3B3B]/30 hover:bg-[#FF3B3B]/20 hover:border-[#FF3B3B]/60  hover:bg-red-500/15 border border-white/[0.08] hover:border-red-500/40 text-[#A1A1AA] hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+            title="View Scan Execution Logs"
+          >
+            <Clock className="w-3 h-3 text-red-400 shrink-0" />
+            <span className="truncate">History</span>
+          </button>
+
+          {/* Findings */}
+          <button
+            onClick={() => navigate('/vulnerabilities')}
+            className="flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-gradient-to-r from-[#FF3B3B]/20 to-red-900/10 border border-[#FF3B3B]/30 hover:bg-[#FF3B3B]/20 hover:border-[#FF3B3B]/60  hover:bg-orange-500/15 border border-white/[0.08] hover:border-red-500/40 text-[#A1A1AA] hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+            title="View Security Findings"
+          >
+            <ShieldAlert className="w-3 h-3 text-red-400 shrink-0" />
+            <span className="truncate">Findings</span>
+          </button>
+
+          {/* Reports */}
+          <button
+            onClick={() => navigate('/reports')}
+            className="flex items-center justify-center gap-1.5 px-2 py-1 rounded-md bg-gradient-to-r from-[#FF3B3B]/20 to-red-900/10 border border-[#FF3B3B]/30 hover:bg-[#FF3B3B]/20 hover:border-[#FF3B3B]/60  hover:bg-emerald-500/15 border border-white/[0.08] hover:border-red-500/40 text-[#A1A1AA] hover:text-white transition-all text-[10px] font-bold uppercase tracking-wider cursor-pointer"
+            title="View Security Reports"
+          >
+            <Activity className="w-3 h-3 text-red-400 shrink-0" />
+            <span className="truncate">Reports</span>
+          </button>
         </div>
       </motion.div>
     );
@@ -481,12 +550,12 @@ function QubeCard({ qube, onEdit, onRemove, onScan, index, githubProfile, viewMo
       animate={{ opacity: 1, y: 0 }}
       exit={{ opacity: 0, x: -20 }}
       transition={{ delay: index * 0.05, duration: 0.35 }}
-      className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-white/[0.05] bg-[#121620]/60 hover:bg-[#181C24]/80 transition-all rounded-xl mb-2 group hover:border-[#FF3B3B]/30 gap-4 sm:gap-0"
+      className="flex flex-col sm:flex-row sm:items-center justify-between p-4 border border-white/[0.08] bg-[#0E121A]/80 hover:bg-[#151A24] transition-all rounded-xl mb-2 group hover:border-[#FF3B3B]/40 shadow-sm gap-4 sm:gap-0"
     >
       <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-        <div className="p-1 rounded-lg bg-[#FF3B3B]/10 border border-[#FF3B3B]/20 shrink-0">
+        <div className="p-1.5 rounded-lg bg-[#FF3B3B]/10 border border-[#FF3B3B]/20 shrink-0">
           {githubProfile?.avatarUrl ? (
-            <img src={githubProfile.avatarUrl} alt="Avatar" className="w-8 h-8 rounded-md" />
+            <img src={githubProfile.avatarUrl} alt="Avatar" className="w-8 h-8 rounded-md object-cover" />
           ) : (
             <div className="w-8 h-8 flex items-center justify-center">
               <FaGithub className="w-5 h-5 text-[#FF3B3B]" />
@@ -496,83 +565,109 @@ function QubeCard({ qube, onEdit, onRemove, onScan, index, githubProfile, viewMo
 
         <div className="flex flex-col min-w-0">
           <div className="flex items-center gap-2 flex-wrap mb-1">
-            <h3 className="text-sm font-semibold text-white truncate">{qube.qubeName}</h3>
+            <h3 className="text-sm font-bold text-white truncate font-sans">{qube.qubeName}</h3>
             {qube.qubeName !== qube.repoName && (
-              <span className="text-[10px] text-[#71717A] shrink-0 font-mono">({qube.repoName})</span>
+              <span className="text-[10px] text-zinc-400 shrink-0 font-mono">({qube.repoName})</span>
             )}
-            <span className="text-[10px] text-[#71717A] shrink-0">•</span>
+            <span className="text-[10px] text-zinc-500 shrink-0">•</span>
             {/* Status badge */}
-            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] uppercase font-bold border ${status.badgeClass}`}>
+            <span className={`inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] uppercase font-mono font-bold border ${status.badgeClass}`}>
               <span className={`w-1 h-1 rounded-full ${status.dotClass}`} />
               {status.label}
             </span>
             {/* Visibility badge */}
-            {qube.visibility === 'private' && (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] uppercase font-bold border bg-[#FF3B3B]/10 text-[#FF3B3B] border-[#FF3B3B]/20">
+            {qube.visibility === 'private' ? (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] uppercase font-mono font-bold border bg-red-500/10 text-red-400 border-red-500/20">
                 <Lock className="w-2.5 h-2.5" />
                 PRIVATE
               </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[9px] uppercase font-mono font-bold border bg-emerald-500/10 text-emerald-400 border-emerald-500/20">
+                <Globe className="w-2.5 h-2.5" />
+                PUBLIC
+              </span>
             )}
             {/* Last updated */}
-            <span className="text-[10px] text-[#71717A] shrink-0 ml-1">
+            <span className="text-[10px] text-zinc-400 shrink-0 ml-1 font-mono">
               Updated {formatRelativeDate(qube.updatedAt)}
             </span>
           </div>
 
           {qube.description && (
-            <p className="text-[11px] text-[#8E939E] truncate max-w-xl">
+            <p className="text-[11px] text-zinc-400 truncate max-w-xl font-sans">
               {qube.description}
             </p>
           )}
 
-          <div className="flex items-center gap-4 mt-2">
+          <div className="flex items-center gap-4 mt-2 font-mono">
             {qube.language && (
-              <span className="flex items-center gap-1.5 text-[10px] text-[#71717A] font-medium">
+              <span className="flex items-center gap-1.5 text-[10px] text-zinc-400 font-medium">
                 <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: langColor }} />
                 {qube.language}
               </span>
             )}
-            <span className="flex items-center gap-1.5 text-[10px] text-[#71717A]">
-              <GitBranch className="w-3 h-3" />
+            <span className="flex items-center gap-1.5 text-[10px] text-zinc-400">
+              <GitBranch className="w-3 h-3 text-[#FF3B3B]" />
               {qube.defaultBranch}
             </span>
-            <span className="flex items-center gap-1.5 text-[10px] text-[#71717A] font-mono">
+            <span className="flex items-center gap-1.5 text-[10px] text-zinc-400">
               {qube.repoOwner}
             </span>
           </div>
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0 sm:ml-4 border-t sm:border-t-0 border-white/10 pt-3 sm:pt-0 w-full sm:w-auto justify-end">
+      <div className="flex items-center gap-2 shrink-0 sm:ml-4 border-t sm:border-t-0 border-white/10 pt-3 sm:pt-0 w-full sm:w-auto justify-end flex-wrap">
         {qube.githubUrl && (
           <a
             href={qube.githubUrl}
             target="_blank"
             rel="noopener noreferrer"
             title="View on GitHub"
-            className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#0A0D13] border border-white/10 text-[#A1A1AA] hover:text-white hover:border-[#FF3B3B]/50 hover:bg-[#FF3B3B]/10 transition-all"
+            className="flex items-center justify-center px-2 py-1.5 rounded-lg bg-[#0A0D13] border border-white/10 text-xs font-bold font-mono text-zinc-400 hover:text-white hover:border-[#FF3B3B]/50 hover:bg-[#FF3B3B]/10 transition-all cursor-pointer gap-1"
           >
-            <FaGithub className="w-4 h-4" />
+            <span className="text-[#FF3B3B]">{'>_'}</span> View Code
           </a>
         )}
         <button
+          onClick={() => navigate('/scan-history')}
+          title="Scan History"
+          className="flex items-center justify-center px-2 py-1.5 rounded-lg bg-[#0A0D13] border border-white/10 text-xs font-bold text-zinc-400 hover:text-white hover:border-blue-500/50 hover:bg-blue-500/10 transition-all cursor-pointer gap-1"
+        >
+          <Clock className="w-3 h-3 text-blue-400" /> Scan History
+        </button>
+        <button
+          onClick={() => navigate('/vulnerabilities')}
+          title="Findings"
+          className="flex items-center justify-center px-2 py-1.5 rounded-lg bg-[#0A0D13] border border-white/10 text-xs font-bold text-zinc-400 hover:text-white hover:border-orange-500/50 hover:bg-orange-500/10 transition-all cursor-pointer gap-1"
+        >
+          <ShieldAlert className="w-3 h-3 text-orange-400" /> Findings
+        </button>
+        <button
+          onClick={() => navigate('/reports')}
+          title="Reports"
+          className="flex items-center justify-center px-2 py-1.5 rounded-lg bg-[#0A0D13] border border-white/10 text-xs font-bold text-zinc-400 hover:text-white hover:border-emerald-500/50 hover:bg-emerald-500/10 transition-all cursor-pointer gap-1"
+        >
+          <Activity className="w-3 h-3 text-emerald-400" /> Reports
+        </button>
+        <button
           onClick={() => onScan(qube)}
-          title="Scan Qube"
-          className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#0A0D13] border border-white/10 text-[#3B82F6] hover:text-white hover:border-[#3B82F6]/50 hover:bg-[#3B82F6]/10 transition-all"
+          title="Scan Qube Pipeline"
+          className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#0A0D13] border border-white/10 text-[#3B82F6] hover:text-white hover:border-[#3B82F6]/50 hover:bg-[#3B82F6]/10 transition-all cursor-pointer"
         >
           <SiVultr className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={() => onEdit(qube)}
           title="Edit Qube Info"
-          className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#0A0D13] border border-white/10 text-[#A1A1AA] hover:text-white hover:border-[#FF3B3B]/50 hover:bg-[#FF3B3B]/10 transition-all"
+          className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#0A0D13] border border-white/10 text-zinc-400 hover:text-white hover:border-[#FF3B3B]/50 hover:bg-[#FF3B3B]/10 transition-all cursor-pointer"
         >
           <Pencil className="w-3.5 h-3.5" />
         </button>
         <button
           onClick={() => onRemove(qube)}
           title="Remove Qube"
-          className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#0A0D13] border border-white/10 text-[#A1A1AA] hover:text-red-400 hover:border-red-500/50 hover:bg-red-500/10 transition-all"
+          className="flex items-center justify-center w-8 h-8 rounded-lg bg-[#0A0D13] border border-white/10 text-zinc-400 hover:text-red-400 hover:border-red-500/50 hover:bg-red-500/10 transition-all cursor-pointer"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -708,12 +803,12 @@ export default function ManageQube() {
           </div>
         </div>
 
-        {/* CREATE QUBE Button */}
+        {/* CREATE QUBE Button with Link to /create-qube */}
         <div className="shrink-0">
-          <Link to="/qube/create">
-            <button className="flex items-center gap-2 px-5 py-2 rounded-full border border-[#FF3B3B]/30 bg-black/40 hover:bg-[#FF3B3B]/10 hover:border-[#FF3B3B]/60 transition-all duration-300 group">
-              <span className="text-[#FF3B3B] font-mono font-bold text-sm tracking-tighter group-hover:animate-pulse">{'>_'}</span>
-              <span className="text-white font-black text-[11px] tracking-widest uppercase [text-shadow:1px_0px_0px_rgba(255,59,59,0.5),-1px_0px_0px_rgba(0,255,255,0.5)]">
+          <Link to="/create-qube">
+            <button className="flex items-center gap-2 px-4 py-2 rounded-xl border border-red-500/50 bg-[#E11D2E] hover:bg-[#FF2D2D] text-white font-mono font-bold text-xs transition-all shadow-[0_0_15px_rgba(225,29,46,0.3)] active:scale-95 cursor-pointer">
+              <span className="font-mono text-sm tracking-tighter">&gt;_</span>
+              <span className="uppercase tracking-wider">
                 Create Qube
               </span>
             </button>
@@ -894,7 +989,7 @@ export default function ManageQube() {
             </div>
           </div>
 
-          <div className={viewMode === 'grid' ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-4' : 'flex flex-col gap-2'}>
+          <div className={viewMode === 'grid' ? 'grid sm:grid-cols-2 lg:grid-cols-3 gap-6 pt-4 overflow-visible' : 'flex flex-col gap-2.5 overflow-visible'}>
             <AnimatePresence>
               {filteredQubes.map((qube, i) => (
                 <QubeCard
@@ -903,7 +998,7 @@ export default function ManageQube() {
                   index={i}
                   onEdit={setEditingQube}
                   onRemove={setRemovingQube}
-                  onScan={(q) => navigate(`/manage-qube/${q.id}/scan`, { state: { qube: q } })}
+                  onScan={(q) => navigate(`/scan-qube/${q.id}`, { state: { qube: q, autoStart: true } })}
                   githubProfile={githubProfile}
                   viewMode={viewMode}
                 />

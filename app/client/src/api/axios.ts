@@ -27,8 +27,8 @@ api.interceptors.response.use(
   (error) => {
     if (error.response && error.response.status === 401) {
       localStorage.removeItem('jqube_auth_token');
-      // optional: redirect to login page if window is defined
-      if (typeof window !== 'undefined') {
+      // optional: redirect to login page if window is defined and not already on auth page
+      if (typeof window !== 'undefined' && !window.location.pathname.startsWith('/auth')) {
         window.location.href = '/auth';
       }
     }

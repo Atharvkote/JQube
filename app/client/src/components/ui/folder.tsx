@@ -89,16 +89,16 @@ const Folder: React.FC<FolderProps> = ({ color = '#5227FF', size = 1, items = []
   const scaleStyle = { transform: `scale(${size})` };
 
   const getOpenTransform = (index: number) => {
-    if (index === 0) return 'translate(-120%, -70%) rotate(-15deg)';
-    if (index === 1) return 'translate(10%, -70%) rotate(15deg)';
-    if (index === 2) return 'translate(-50%, -100%) rotate(5deg)';
+    if (index === 0) return 'translate(-135%, -115%) rotate(-16deg)';
+    if (index === 1) return 'translate(-50%, -155%) rotate(0deg)';
+    if (index === 2) return 'translate(45%, -115%) rotate(18deg)';
     return '';
   };
 
   return (
-    <div style={scaleStyle} className={className}>
+    <div style={scaleStyle} className={`overflow-visible select-none ${className}`}>
       <div
-        className={`group relative transition-all duration-200 ease-in cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 ${
+        className={`group relative transition-all duration-200 ease-in cursor-pointer overflow-visible focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-offset-2 ${
           !open ? 'hover:-translate-y-2' : ''
         }`}
         style={{
@@ -124,7 +124,7 @@ const Folder: React.FC<FolderProps> = ({ color = '#5227FF', size = 1, items = []
         aria-label={open ? 'Close folder' : 'Open folder'}
       >
         <div
-          className="relative w-[100px] h-[80px] rounded-tl-0 rounded-tr-[10px] rounded-br-[10px] rounded-bl-[10px]"
+          className="relative w-[100px] h-[80px] rounded-tl-0 rounded-tr-[10px] rounded-br-[10px] rounded-bl-[10px] overflow-visible"
           style={{ backgroundColor: folderBackColor }}
         >
           <span
@@ -132,10 +132,19 @@ const Folder: React.FC<FolderProps> = ({ color = '#5227FF', size = 1, items = []
             style={{ backgroundColor: folderBackColor }}
           ></span>
           {papers.map((item, i) => {
-            let sizeClasses = '';
-            if (i === 0) sizeClasses = open ? 'w-[70%] h-[80%]' : 'w-[70%] h-[80%]';
-            if (i === 1) sizeClasses = open ? 'w-[80%] h-[80%]' : 'w-[80%] h-[70%]';
-            if (i === 2) sizeClasses = open ? 'w-[90%] h-[80%]' : 'w-[90%] h-[60%]';
+            const sizeClasses = open
+              ? 'w-[75%] h-[80%]'
+              : i === 0
+              ? 'w-[70%] h-[80%]'
+              : i === 1
+              ? 'w-[80%] h-[72%]'
+              : 'w-[90%] h-[62%]'
+
+            const zIndexClass = !open
+              ? 'z-20'
+              : i === 1
+              ? 'z-40 hover:z-[60]'
+              : 'z-35 hover:z-[60]';
 
             const transformStyle = open
               ? `${getOpenTransform(i)} translate(${paperOffsets[i].x}px, ${paperOffsets[i].y}px)`
@@ -146,13 +155,13 @@ const Folder: React.FC<FolderProps> = ({ color = '#5227FF', size = 1, items = []
                 key={i}
                 onMouseMove={e => handlePaperMouseMove(e, i)}
                 onMouseLeave={e => handlePaperMouseLeave(e, i)}
-                className={`absolute z-20 bottom-[10%] left-1/2 transition-all duration-300 ease-in-out flex items-center justify-center overflow-hidden ${
-                  !open ? 'transform -translate-x-1/2 translate-y-[10%] group-hover:translate-y-0' : 'hover:scale-110 shadow-lg'
+                className={`absolute bottom-[10%] left-1/2 transition-all duration-300 ease-in-out flex items-center justify-center overflow-hidden ${zIndexClass} ${
+                  !open ? 'transform -translate-x-1/2 translate-y-[10%] group-hover:translate-y-0' : 'hover:scale-115 shadow-2xl'
                 } ${sizeClasses}`}
                 style={{
                   ...(!open ? {} : { transform: transformStyle }),
-                  backgroundColor: '#0A0D13', // Use app theme color instead of white paper
-                  border: '1px solid rgba(255,59,59,0.1)',
+                  backgroundColor: '#090C12', // App theme obsidian dark
+                  border: '1px solid rgba(255,59,59,0.25)',
                   color: 'white',
                   borderRadius: '10px'
                 }}

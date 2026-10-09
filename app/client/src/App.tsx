@@ -122,6 +122,8 @@ export default function App() {
             <Route path="/create-qube" element={<CreateQube />} />
             <Route path="/manage-qube" element={<ManageQube />} />
             <Route path="/manage-qube/:qubeId/scan" element={<ScanQube />} />
+            <Route path="/scan-qube" element={<ScanQube />} />
+            <Route path="/scan-qube/:qubeId" element={<ScanQube />} />
           </Route>
 
           <Route path="/profile" element={<ProtectedRoute><UserProfile /></ProtectedRoute>} />

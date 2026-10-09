@@ -143,6 +143,17 @@ body {
   }
 }
 
+@layer utilities {
+  .scrollbar-hide {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+  }
+
+  .scrollbar-hide::-webkit-scrollbar {
+    display: none;
+  }
+}
+
 [data-sonner-toaster] [data-sonner-toast] {
   background: linear-gradient(135deg, rgba(24, 7, 7, 0.96) 0%, rgba(10, 3, 3, 0.98) 100%) !important;
   border: 1px solid rgba(185, 28, 28, 0.7) !important;
@@ -346,9 +357,19 @@ body {
   pointer-events: none;
   animation: glowPulse 3s ease-in-out infinite;
 }
+
 @keyframes glowPulse {
-  0%, 100% { opacity: .6; transform: scale(1); }
-  50%      { opacity: 1;  transform: scale(1.15); }
+
+  0%,
+  100% {
+    opacity: .6;
+    transform: scale(1);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
 }
 
 /* ── centre content stack ── */
@@ -379,6 +400,7 @@ body {
   text-transform: uppercase;
   box-shadow: 0 0 18px rgba(239, 68, 68, .15);
 }
+
 .jq-loader-badge-dot {
   width: 6px;
   height: 6px;
@@ -387,9 +409,17 @@ body {
   box-shadow: 0 0 6px #EF4444;
   animation: badgePing 1.4s ease-in-out infinite;
 }
+
 @keyframes badgePing {
-  0%, 100% { opacity: 1; }
-  50%      { opacity: .3; }
+
+  0%,
+  100% {
+    opacity: 1;
+  }
+
+  50% {
+    opacity: .3;
+  }
 }
 
 /* ── branding ── */
@@ -399,12 +429,14 @@ body {
   align-items: center;
   gap: 6px;
 }
+
 .jq-loader-logo {
   height: 44px;
   width: auto;
   object-fit: contain;
   filter: drop-shadow(0 0 22px rgba(239, 68, 68, .5));
 }
+
 .jq-loader-subtitle {
   font-size: 11px;
   color: rgba(239, 68, 68, .55);
@@ -416,6 +448,7 @@ body {
 .jq-loader-progress-wrap {
   width: 100%;
 }
+
 .jq-loader-progress-track {
   width: 100%;
   height: 5px;
@@ -424,12 +457,14 @@ body {
   border-radius: 3px;
   overflow: hidden;
 }
+
 .jq-loader-progress-fill {
   height: 100%;
   background: linear-gradient(90deg, #7F1D1D, #DC2626, #EF4444);
   box-shadow: 0 0 14px rgba(239, 68, 68, .6);
   border-radius: 3px;
 }
+
 .jq-loader-progress-meta {
   display: flex;
   justify-content: space-between;
@@ -450,6 +485,7 @@ body {
   overflow: hidden;
   box-shadow: 0 0 30px rgba(0, 0, 0, .6);
 }
+
 .jq-loader-terminal-header {
   display: flex;
   justify-content: space-between;
@@ -462,11 +498,13 @@ body {
   text-transform: uppercase;
   color: #EF4444;
 }
-.jq-loader-terminal-header > span {
+
+.jq-loader-terminal-header>span {
   display: flex;
   align-items: center;
   gap: 6px;
 }
+
 .jq-loader-terminal-dot {
   display: inline-block;
   width: 5px;
@@ -475,6 +513,7 @@ body {
   background: #EF4444;
   box-shadow: 0 0 4px #EF4444;
 }
+
 .jq-loader-terminal-body {
   padding: 10px 14px;
   font-size: 11px;
@@ -484,17 +523,20 @@ body {
   flex-direction: column;
   justify-content: flex-end;
 }
+
 .jq-loader-terminal-line {
   display: flex;
   align-items: center;
   gap: 8px;
   color: #d1d5db;
 }
+
 .jq-loader-check {
   color: #EF4444;
   font-size: 10px;
   flex-shrink: 0;
 }
+
 .jq-loader-terminal-cursor {
   display: flex;
   align-items: center;
@@ -503,6 +545,7 @@ body {
   font-weight: 700;
   margin-top: 4px;
 }
+
 .jq-loader-blink {
   animation: blink .7s step-end infinite;
 }
@@ -531,9 +574,21 @@ body {
   position: absolute;
   transform-style: preserve-3d;
 }
-.jq-cube-one   { bottom: 0; right: 0; }
-.jq-cube-two   { left: 0;   bottom: 0; }
-.jq-cube-three { top: 0;    left: 0; }
+
+.jq-cube-one {
+  bottom: 0;
+  right: 0;
+}
+
+.jq-cube-two {
+  left: 0;
+  bottom: 0;
+}
+
+.jq-cube-three {
+  top: 0;
+  left: 0;
+}
 
 /* ── faces ── */
 .jq-cube .face {
@@ -548,22 +603,27 @@ body {
   transform: translateX(45px) translateZ(45px) rotateY(90deg);
   background: #991B1B;
 }
+
 .jq-cube .face.right {
   transform: translateX(-45px) translateZ(45px) rotateY(90deg);
   background: #EF4444;
 }
+
 .jq-cube .face.behind {
   transform: translateY(-45px) translateZ(45px) rotateX(90deg);
   background: #EF4444;
 }
+
 .jq-cube .face.front {
   transform: translateY(45px) translateZ(45px) rotateX(90deg);
   background: #EF4444;
 }
+
 .jq-cube .face.top {
   transform: translateZ(90px);
   background: #FECACA;
 }
+
 .jq-cube .face.bottom {
   transform: translateZ(0px);
   background: #7F1D1D;

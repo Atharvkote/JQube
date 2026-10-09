@@ -34,7 +34,7 @@ export default function AppLayout({ children }: AppLayoutProps) {
           initial={{ opacity: 0, y: 6 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.25, ease: 'easeOut' }}
-          className="flex-1 overflow-y-auto px-4 sm:px-5 lg:px-6 py-6 custom-scrollbar bg-[#07080B]"
+          className="flex-1 overflow-y-auto px-4 sm:px-5 lg:px-6 py-6 custom-scrollbar bg-[#07080B] relative z-20"
         >
           <div className="max-w-[1400px] mx-auto w-full space-y-6">
             {children || <Outlet />}
