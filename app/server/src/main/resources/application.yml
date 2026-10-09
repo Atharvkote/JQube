@@ -126,3 +126,15 @@ rate-limiter:
     window: 60s
     algorithm: FIXED_WINDOW
     client-type: USER
+
+jqube:
+  ai:
+    provider: ${AI_PROVIDER:gemini}
+    gemini:
+      api-key: ${GEMINI_API_KEY:}
+      model: ${GEMINI_MODEL:gemini-2.0-flash}
+      timeout-seconds: 30
+      max-retries: 3
+    ragent:
+      url: ${RAGENT_URL:http://localhost:8000}
+

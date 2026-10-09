@@ -30,6 +30,7 @@ public class AISecurityAnalysisAgentImpl implements AISecurityAnalysisAgent {
     private final VulnerabilityIntelligenceService intelligenceService;
     private final RiskAssessmentEngine riskAssessmentEngine;
     private final ObjectMapper objectMapper;
+    private final net.jqube.server.services.remediation.providers.GeminiAIProvider geminiAIProvider;
 
     @Value("${jqube.ai.provider:jqube-neural}")
     private String configuredProvider;
@@ -55,7 +56,35 @@ public class AISecurityAnalysisAgentImpl implements AISecurityAnalysisAgent {
         VulnerabilityIntelligenceDTO intel = intelligenceService.getIntelligenceForFinding(finding);
         RiskAssessmentEngine.RiskAssessmentResult risk = riskAssessmentEngine.evaluateRisk(finding, intel, qube);
 
-        // 3. Sanitize untrusted input from repository findings
+        // 3. Try Google Gemini Provider first
+        if (geminiAIProvider != null) {
+            AIFindingAnalysisDTO geminiResult = geminiAIProvider.analyzeFinding(finding, qube, intel);
+            if (geminiResult != null) {
+                AIFindingAnalysis analysis = AIFindingAnalysis.builder()
+                        .finding(finding)
+                        .scanJob(finding.getScanJob())
+                        .qubeId(finding.getQubeId())
+                        .rootCause(geminiResult.rootCause())
+                        .vulnerabilityExplanation(geminiResult.vulnerabilityExplanation())
+                        .attackScenario(geminiResult.attackScenario())
+                        .technicalImpact(geminiResult.technicalImpact())
+                        .businessImpact(geminiResult.businessImpact())
+                        .confidenceScore(geminiResult.confidenceScore())
+                        .recommendedFix(geminiResult.recommendedFix())
+                        .verificationPlan(geminiResult.verificationPlan())
+                        .contextualPriority(risk.contextualPriority())
+                        .priorityReasoning(risk.reasoning())
+                        .modelProvider("Google Gemini")
+                        .modelVersion(geminiResult.modelVersion() != null ? geminiResult.modelVersion() : configuredModel)
+                        .rawResponse("{\"provider\":\"Google Gemini\",\"status\":\"ANALYSIS_COMPLETED\"}")
+                        .createdAt(Instant.now())
+                        .build();
+                AIFindingAnalysis saved = analysisRepository.save(analysis);
+                return mapToDTO(saved);
+            }
+        }
+
+        // 4. Sanitize untrusted input from repository findings
         String sanitizedTitle = sanitizeUntrustedInput(finding.getTitle());
         String sanitizedRule = sanitizeUntrustedInput(finding.getRuleId());
         String sanitizedFile = sanitizeUntrustedInput(finding.getFilePath());

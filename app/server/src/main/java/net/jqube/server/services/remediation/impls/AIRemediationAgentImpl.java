@@ -30,6 +30,7 @@ public class AIRemediationAgentImpl implements AIRemediationAgent {
 
     private final RemediationCandidateRepository candidateRepository;
     private final RemediationAuditLogRepository auditLogRepository;
+    private final net.jqube.server.services.remediation.providers.GeminiAIProvider geminiAIProvider;
 
     @Value("${jqube.ai.provider:jqube-neural}")
     private String defaultProvider;
@@ -50,7 +51,42 @@ public class AIRemediationAgentImpl implements AIRemediationAgent {
                 ? finding.getFilePath()
                 : "src/main/java/SecurityConfig.java";
 
-        // Synthesize targeted secure code patch
+        String baseCommit = finding.getScanJob() != null && finding.getScanJob().getCommitSha() != null
+                ? finding.getScanJob().getCommitSha()
+                : "HEAD";
+
+        // 1. Try Google Gemini Provider
+        if (geminiAIProvider != null) {
+            RemediationCandidateDTO geminiCandidate = geminiAIProvider.generatePatch(finding, qube, instructionOverride, modelProvider);
+            if (geminiCandidate != null && geminiCandidate.unifiedDiff() != null && !geminiCandidate.unifiedDiff().isBlank()) {
+                RemediationCandidate candidate = RemediationCandidate.builder()
+                        .scanJob(finding.getScanJob())
+                        .qubeId(finding.getQubeId())
+                        .finding(finding)
+                        .baseCommitSha(baseCommit)
+                        .status(RemediationStatus.PATCH_READY)
+                        .title(geminiCandidate.title() != null ? geminiCandidate.title() : "Fix: " + finding.getTitle())
+                        .description(geminiCandidate.description())
+                        .filePath(geminiCandidate.filePath() != null ? geminiCandidate.filePath() : filePath)
+                        .originalCode(geminiCandidate.originalCode())
+                        .patchedCode(geminiCandidate.patchedCode())
+                        .unifiedDiff(geminiCandidate.unifiedDiff())
+                        .rationale(geminiCandidate.rationale())
+                        .patchHash(geminiCandidate.patchHash())
+                        .modelProvider("Google Gemini")
+                        .modelVersion(defaultModel)
+                        .verificationStatus(VerificationStatus.NOT_RUN)
+                        .approved(false)
+                        .createdAt(Instant.now())
+                        .updatedAt(Instant.now())
+                        .build();
+
+                RemediationCandidate saved = candidateRepository.save(candidate);
+                return mapToDTO(saved, qube != null ? qube.getName() : "Qube");
+            }
+        }
+
+        // 2. Synthesize targeted secure code patch via internal expert engine
         PatchSynthesisResult patchResult = synthesizeSecurePatch(finding, filePath);
 
         String patchHash = computeSha256(patchResult.unifiedDiff());
@@ -59,9 +95,6 @@ public class AIRemediationAgentImpl implements AIRemediationAgent {
                 finding.getRuleId() != null ? finding.getRuleId() : "Vulnerability",
                 extractFileName(filePath));
 
-        String baseCommit = finding.getScanJob() != null && finding.getScanJob().getCommitSha() != null
-                ? finding.getScanJob().getCommitSha()
-                : "HEAD";
 
         RemediationCandidate candidate = RemediationCandidate.builder()
                 .scanJob(finding.getScanJob())
