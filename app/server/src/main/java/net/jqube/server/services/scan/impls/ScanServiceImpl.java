@@ -2,18 +2,15 @@ package net.jqube.server.services.scan.impls;
 
 import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import lombok.extern.slf4j.Slf4j;
 import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
-
+import lombok.extern.slf4j.Slf4j;
 import net.jqube.server.dtos.requests.ScanRequestDTO;
-import net.jqube.server.dtos.responses.ScanJobResponseDTO;
+import net.jqube.server.dtos.responses.*;
 import net.jqube.server.enums.OutboxStatus;
-import net.jqube.server.enums.ScanStatus;
 import net.jqube.server.enums.QubeAuthorities;
-import net.jqube.server.enums.TriggerType;
+import net.jqube.server.enums.ScanStatus;
 import net.jqube.server.enums.ScanType;
+import net.jqube.server.enums.TriggerType;
 import net.jqube.server.exceptions.qube.AccessDeniedException;
 import net.jqube.server.exceptions.qube.QubeNotFoundException;
 import net.jqube.server.mappers.ScanMapper;
@@ -21,21 +18,21 @@ import net.jqube.server.models.auth.User;
 import net.jqube.server.models.qube.Qube;
 import net.jqube.server.models.qube.QubeMember;
 import net.jqube.server.models.scans.OutboxEvent;
+import net.jqube.server.models.scans.ScanFinding;
 import net.jqube.server.models.scans.ScanJob;
-
-import net.jqube.server.repositories.QubeRepository;
-import net.jqube.server.repositories.QubeMemberRepository;
-import net.jqube.server.repositories.OutboxEventRepository;
-import net.jqube.server.repositories.ScanJobRepository;
-import net.jqube.server.repositories.UserRepository;
+import net.jqube.server.repositories.*;
 import net.jqube.server.security.qube.QubeAuthorizationService;
 import net.jqube.server.services.scan.ScanService;
-
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 @Slf4j
 @Service
@@ -47,6 +44,9 @@ public class ScanServiceImpl implements ScanService {
     private final QubeRepository qubeRepository;
     private final UserRepository userRepository;
     private final ScanJobRepository scanJobRepository;
+    private final ScanToolRunRepository scanToolRunRepository;
+    private final ScanFindingRepository scanFindingRepository;
+    private final ScanLogRepository scanLogRepository;
     private final QubeMemberRepository qubeMemberRepository;
     private final OutboxEventRepository outboxEventRepository;
     private final ScanMapper scanMapper;
@@ -72,10 +72,17 @@ public class ScanServiceImpl implements ScanService {
 
         qubeAuthorizationService.requirePermission(member, QubeAuthorities.START_SCAN);
 
+        ScanType scanType = request.scanType() != null ? request.scanType() : ScanType.ALL;
+        String commitSha = (request.commitSha() != null && !request.commitSha().isBlank())
+                ? request.commitSha().trim()
+                : "HEAD";
+
         ScanJob scanJob = ScanJob.builder()
                 .qubeId(qube.getId())
                 .repositoryId(qube.getGithubRepositoryId())
-                .commitSha(request.commitSha())
+                .commitSha(commitSha)
+                .scanType(scanType)
+                .triggerType(TriggerType.MANUAL)
                 .status(ScanStatus.QUEUED)
                 .attempt(0)
                 .build();
@@ -84,8 +91,6 @@ public class ScanServiceImpl implements ScanService {
 
         ScanJob savedScanJob = scanJobRepository.save(scanJob);
 
-        ScanType scanType = request.scanType() != null ? request.scanType() : ScanType.ALL;
-
         net.jqube.server.queues.message.ScanRequestedMessage message = new net.jqube.server.queues.message.ScanRequestedMessage(
                 UUID.randomUUID(),
                 savedScanJob.getId(),
@@ -93,7 +98,7 @@ public class ScanServiceImpl implements ScanService {
                 qube.getGithubRepositoryId(),
                 qube.getCloneUrl(),
                 qube.getTargetBranch(),
-                request.commitSha(),
+                commitSha,
                 scanType,
                 TriggerType.MANUAL,
                 Instant.now()
@@ -127,20 +132,275 @@ public class ScanServiceImpl implements ScanService {
     public ScanJobResponseDTO getScanJob(UUID jobId) {
         log.debug("Fetching scan job: id={}", jobId);
 
+        ScanJob scanJob = getAuthorizedScanJob(jobId);
+        return scanMapper.toResponseDTO(scanJob);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ScanDetailResponseDTO getScanJobDetail(UUID jobId) {
+        ScanJob scanJob = getAuthorizedScanJob(jobId);
+        return buildScanDetail(scanJob);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ScanDetailResponseDTO getLatestScanForQube(UUID qubeId) {
+        User currentUser = getCurrentUser();
+        validateQubeMembership(qubeId, currentUser.getId());
+
+        ScanJob latest = scanJobRepository.findFirstByQubeIdOrderByCreatedAtDesc(qubeId)
+                .orElseThrow(() -> new QubeNotFoundException("No scan found for qube: " + qubeId));
+
+        return buildScanDetail(latest);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScanSummaryResponseDTO> getAllScans() {
+        User currentUser = getCurrentUser();
+        List<QubeMember> memberships = qubeMemberRepository.findAllByUserIdAndActiveTrue(currentUser.getId());
+        if (memberships.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> qubeIds = memberships.stream()
+                .map(m -> m.getQube().getId())
+                .toList();
+        Map<UUID, String> qubeNames = memberships.stream()
+                .collect(Collectors.toMap(m -> m.getQube().getId(), m -> m.getQube().getName(), (a, b) -> a));
+
+        return scanJobRepository.findByQubeIdInOrderByCreatedAtDesc(qubeIds).stream()
+                .map(job -> mapToSummaryDTO(job, qubeNames.getOrDefault(job.getQubeId(), "Unknown")))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScanSummaryResponseDTO> getQubeScans(UUID qubeId) {
+        User currentUser = getCurrentUser();
+        validateQubeMembership(qubeId, currentUser.getId());
+
+        Qube qube = qubeRepository.findById(qubeId).orElse(null);
+        String qubeName = qube != null ? qube.getName() : "Unknown";
+
+        return scanJobRepository.findByQubeIdOrderByCreatedAtDesc(qubeId).stream()
+                .map(job -> mapToSummaryDTO(job, qubeName))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScanFindingResponseDTO> getAllFindings() {
+        User currentUser = getCurrentUser();
+        List<QubeMember> memberships = qubeMemberRepository.findAllByUserIdAndActiveTrue(currentUser.getId());
+        if (memberships.isEmpty()) {
+            return List.of();
+        }
+        List<UUID> qubeIds = memberships.stream()
+                .map(m -> m.getQube().getId())
+                .toList();
+        Map<UUID, String> qubeNames = memberships.stream()
+                .collect(Collectors.toMap(m -> m.getQube().getId(), m -> m.getQube().getName(), (a, b) -> a));
+
+        return scanFindingRepository.findByQubeIdInOrderByCreatedAtDesc(qubeIds).stream()
+                .map(f -> mapToFindingDTO(f, qubeNames.getOrDefault(f.getQubeId(), "Unknown")))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScanFindingResponseDTO> getQubeFindings(UUID qubeId) {
+        User currentUser = getCurrentUser();
+        validateQubeMembership(qubeId, currentUser.getId());
+
+        Qube qube = qubeRepository.findById(qubeId).orElse(null);
+        String qubeName = qube != null ? qube.getName() : "Unknown";
+
+        return scanFindingRepository.findByQubeIdOrderByCreatedAtDesc(qubeId).stream()
+                .map(f -> mapToFindingDTO(f, qubeName))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ScanFindingResponseDTO getFindingById(UUID findingId) {
+        ScanFinding finding = scanFindingRepository.findById(findingId)
+                .orElseThrow(() -> new QubeNotFoundException("Finding not found: " + findingId));
+
+        User currentUser = getCurrentUser();
+        validateQubeMembership(finding.getQubeId(), currentUser.getId());
+
+        Qube qube = qubeRepository.findById(finding.getQubeId()).orElse(null);
+        String qubeName = qube != null ? qube.getName() : "Unknown";
+
+        return mapToFindingDTO(finding, qubeName);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScanFindingResponseDTO> getScanFindings(UUID jobId) {
+        ScanJob scanJob = getAuthorizedScanJob(jobId);
+        Qube qube = qubeRepository.findById(scanJob.getQubeId()).orElse(null);
+        String qubeName = qube != null ? qube.getName() : "Unknown";
+
+        return scanFindingRepository.findByScanJobId(scanJob.getId()).stream()
+                .map(f -> mapToFindingDTO(f, qubeName))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScanToolRunResponseDTO> getScanToolRuns(UUID jobId) {
+        ScanJob scanJob = getAuthorizedScanJob(jobId);
+        return scanToolRunRepository.findByScanJobIdOrderByStartedAtAsc(scanJob.getId()).stream()
+                .map(tr -> new ScanToolRunResponseDTO(
+                        tr.getId(),
+                        tr.getScanJob().getId(),
+                        tr.getToolName(),
+                        tr.getStatus(),
+                        tr.getStartedAt(),
+                        tr.getCompletedAt(),
+                        tr.getDurationMs(),
+                        tr.getFindingsCount(),
+                        tr.getExitCode(),
+                        tr.getErrorMessage()
+                ))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScanLogResponseDTO> getScanLogs(UUID jobId) {
+        ScanJob scanJob = getAuthorizedScanJob(jobId);
+        return scanLogRepository.findByScanJobIdOrderByTimestampAsc(scanJob.getId()).stream()
+                .map(l -> new ScanLogResponseDTO(
+                        l.getId(),
+                        l.getScanJobId(),
+                        l.getQubeId(),
+                        l.getSource(),
+                        l.getLogLevel(),
+                        l.getEventType(),
+                        l.getMessage(),
+                        l.getTimestamp(),
+                        l.getSequenceNum()
+                ))
+                .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<ScanLogResponseDTO> getQubeLogs(UUID qubeId) {
+        User currentUser = getCurrentUser();
+        validateQubeMembership(qubeId, currentUser.getId());
+
+        return scanLogRepository.findByQubeIdOrderByTimestampAsc(qubeId).stream()
+                .map(l -> new ScanLogResponseDTO(
+                        l.getId(),
+                        l.getScanJobId(),
+                        l.getQubeId(),
+                        l.getSource(),
+                        l.getLogLevel(),
+                        l.getEventType(),
+                        l.getMessage(),
+                        l.getTimestamp(),
+                        l.getSequenceNum()
+                ))
+                .toList();
+    }
+
+    private ScanJob getAuthorizedScanJob(UUID jobId) {
         ScanJob scanJob = scanJobRepository.findById(jobId)
                 .orElseThrow(() ->
                         new QubeNotFoundException("Scan job not found: " + jobId)
                 );
 
         User currentUser = getCurrentUser();
+        validateQubeMembership(scanJob.getQubeId(), currentUser.getId());
+        return scanJob;
+    }
 
+    private void validateQubeMembership(UUID qubeId, UUID userId) {
         qubeMemberRepository
-                .findByQubeIdAndUserIdAndActiveTrue(scanJob.getQubeId(), currentUser.getId())
+                .findByQubeIdAndUserIdAndActiveTrue(qubeId, userId)
                 .orElseThrow(() ->
                         new AccessDeniedException("You are not an active member of this Qube")
                 );
+    }
 
-        return scanMapper.toResponseDTO(scanJob);
+    private ScanFindingResponseDTO mapToFindingDTO(ScanFinding f, String qubeName) {
+        return new ScanFindingResponseDTO(
+                f.getId(),
+                f.getScanJob() != null ? f.getScanJob().getId() : null,
+                f.getQubeId(),
+                qubeName,
+                f.getToolName(),
+                f.getRuleId(),
+                f.getTitle(),
+                f.getDescription(),
+                f.getSeverity(),
+                f.getFilePath(),
+                f.getLineStart(),
+                f.getLineEnd(),
+                f.getCve(),
+                f.getPackageName(),
+                f.getInstalledVersion(),
+                f.getFixedVersion(),
+                f.getFingerprint(),
+                f.getMetadataJson(),
+                f.getStatus(),
+                f.getCreatedAt()
+        );
+    }
+
+    private ScanSummaryResponseDTO mapToSummaryDTO(ScanJob job, String qubeName) {
+        return new ScanSummaryResponseDTO(
+                job.getId(),
+                job.getQubeId(),
+                qubeName,
+                job.getRepositoryId(),
+                job.getCommitSha(),
+                job.getScanType(),
+                job.getTriggerType(),
+                job.getStatus(),
+                job.getAttempt(),
+                job.getCriticalCount(),
+                job.getHighCount(),
+                job.getMediumCount(),
+                job.getLowCount(),
+                job.getTotalFindings(),
+                job.getStartedAt(),
+                job.getCompletedAt(),
+                job.getErrorMessage(),
+                job.getCreatedAt()
+        );
+    }
+
+    private ScanDetailResponseDTO buildScanDetail(ScanJob scanJob) {
+        List<ScanToolRunResponseDTO> toolRuns = getScanToolRuns(scanJob.getId());
+        List<ScanFindingResponseDTO> findings = getScanFindings(scanJob.getId());
+
+        return new ScanDetailResponseDTO(
+                scanJob.getId(),
+                scanJob.getQubeId(),
+                scanJob.getRepositoryId(),
+                scanJob.getCommitSha(),
+                scanJob.getScanType(),
+                scanJob.getTriggerType(),
+                scanJob.getStatus(),
+                scanJob.getAttempt(),
+                scanJob.getCriticalCount(),
+                scanJob.getHighCount(),
+                scanJob.getMediumCount(),
+                scanJob.getLowCount(),
+                scanJob.getTotalFindings(),
+                scanJob.getResultLocation(),
+                scanJob.getStartedAt(),
+                scanJob.getCompletedAt(),
+                scanJob.getErrorMessage(),
+                scanJob.getCreatedAt(),
+                toolRuns,
+                findings
+        );
     }
 
     private User getCurrentUser() {

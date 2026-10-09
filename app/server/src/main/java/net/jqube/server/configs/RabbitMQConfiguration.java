@@ -139,6 +139,7 @@ public class RabbitMQConfiguration {
         factory.setPrefetchCount(1);
         factory.setConcurrentConsumers(2);
         factory.setMaxConcurrentConsumers(10);
+        factory.setDefaultRequeueRejected(false);
 
         return factory;
     }

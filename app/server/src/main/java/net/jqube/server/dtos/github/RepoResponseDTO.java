@@ -52,7 +52,9 @@ public record RepoResponseDTO(
         Integer stargazersCount,
 
         @JsonProperty("forks_count")
-        Integer forksCount
+        Integer forksCount,
+
+        java.util.List<String> topics
 
 ) {
 }

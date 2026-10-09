@@ -1,30 +1,21 @@
 package net.jqube.server.controllers;
 
-import net.jqube.server.dtos.requests.ScanRequestDTO;
-import net.jqube.server.dtos.responses.ScanJobResponseDTO;
-import net.jqube.server.responses.ErrorResponse;
-import net.jqube.server.responses.Response;
-import net.jqube.server.services.scan.ScanService;
-
-// Swagger Documentation
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
-import io.swagger.v3.oas.annotations.media.Content;
-import io.swagger.v3.oas.annotations.media.Schema;
-import io.swagger.v3.oas.annotations.responses.ApiResponse;
-import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
-
-import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
-
-// Annotations
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
-import org.springframework.web.bind.annotation.*;
+import net.jqube.server.dtos.requests.ScanRequestDTO;
+import net.jqube.server.dtos.responses.*;
+import net.jqube.server.responses.Response;
+import net.jqube.server.services.scan.ScanService;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
+import org.springframework.web.bind.annotation.*;
 
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -38,27 +29,12 @@ public class ScanController {
 
     @Operation(
             summary = "Start a new scan for a Qube",
-            description = "Creates a scan job for the specified Qube. The authenticated user must be an active member "
-                    + "of the Qube and have the START_SCAN permission. Returns 202 Accepted with the created job details."
+            description = "Creates a scan job for the specified Qube. Returns 202 Accepted with the created job details."
     )
-    @ApiResponses({
-            @ApiResponse(responseCode = "202", description = "Scan job created successfully",
-                    content = @Content(schema = @Schema(implementation = ScanJobResponseDTO.class))),
-            @ApiResponse(responseCode = "400", description = "Invalid request",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "401", description = "Missing, invalid or expired JWT",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "403", description = "Insufficient permissions or not a Qube member",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "404", description = "Qube not found or has been deleted",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
     @PostMapping("/{qubeId}/scans")
     @PreAuthorize("hasAnyRole('ADMIN', 'USER')")
     public ResponseEntity<Response<ScanJobResponseDTO>> startScan(
-            @Parameter(description = "Qube ID", example = "a1b2c3d4-e5f6-7890-1234-567890abcdef")
             @PathVariable UUID qubeId,
-            @Parameter(description = "Scan request containing commit SHA and optional scan type")
             @Valid @RequestBody ScanRequestDTO request) {
 
         ScanJobResponseDTO result = scanService.startScan(qubeId, request);
@@ -73,26 +49,40 @@ public class ScanController {
                 );
     }
 
-    @Operation(
-            summary = "Get scan job details",
-            description = "Returns the details of a scan job. The authenticated user must be an active member of the Qube associated with the job."
-    )
-    @ApiResponses({
-            @ApiResponse(responseCode = "200", description = "Scan job retrieved successfully",
-                    content = @Content(schema = @Schema(implementation = ScanJobResponseDTO.class))),
-            @ApiResponse(responseCode = "401", description = "Missing, invalid or expired JWT",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "403", description = "User is not an active member of this Qube",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class))),
-            @ApiResponse(responseCode = "404", description = "Scan job not found",
-                    content = @Content(schema = @Schema(implementation = ErrorResponse.class)))
-    })
+    @Operation(summary = "Get all scans across all accessible Qubes")
+    @GetMapping("/scans")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<ScanSummaryResponseDTO>>> getAllScans() {
+        List<ScanSummaryResponseDTO> result = scanService.getAllScans();
+        return ResponseEntity.ok(
+                Response.<List<ScanSummaryResponseDTO>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("All scans fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get scans for a specific Qube")
+    @GetMapping("/{qubeId}/scans")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<ScanSummaryResponseDTO>>> getQubeScans(@PathVariable UUID qubeId) {
+        List<ScanSummaryResponseDTO> result = scanService.getQubeScans(qubeId);
+        return ResponseEntity.ok(
+                Response.<List<ScanSummaryResponseDTO>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Qube scans fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get scan job summary")
     @GetMapping("/scans/{jobId}")
     @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
-    public ResponseEntity<Response<ScanJobResponseDTO>> getScanJob(
-            @Parameter(description = "Scan Job ID", example = "b2c3d4e5-f6a7-7890-1234-567890abcdef")
-            @PathVariable UUID jobId) {
-
+    public ResponseEntity<Response<ScanJobResponseDTO>> getScanJob(@PathVariable UUID jobId) {
         ScanJobResponseDTO result = scanService.getScanJob(jobId);
         return ResponseEntity.ok(
                 Response.<ScanJobResponseDTO>builder()
@@ -100,6 +90,141 @@ public class ScanController {
                         .status(HttpStatus.OK.value())
                         .data(result)
                         .message("Scan job fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get full scan job details with tool runs and findings")
+    @GetMapping("/scans/{jobId}/detail")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<ScanDetailResponseDTO>> getScanJobDetail(@PathVariable UUID jobId) {
+        ScanDetailResponseDTO result = scanService.getScanJobDetail(jobId);
+        return ResponseEntity.ok(
+                Response.<ScanDetailResponseDTO>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Scan job details fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get latest scan job details for a Qube")
+    @GetMapping("/{qubeId}/scans/latest")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<ScanDetailResponseDTO>> getLatestScanForQube(@PathVariable UUID qubeId) {
+        ScanDetailResponseDTO result = scanService.getLatestScanForQube(qubeId);
+        return ResponseEntity.ok(
+                Response.<ScanDetailResponseDTO>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Latest scan job fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get all security findings across all accessible Qubes")
+    @GetMapping("/findings")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<ScanFindingResponseDTO>>> getAllFindings() {
+        List<ScanFindingResponseDTO> result = scanService.getAllFindings();
+        return ResponseEntity.ok(
+                Response.<List<ScanFindingResponseDTO>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Security findings fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get security findings for a specific Qube")
+    @GetMapping("/{qubeId}/findings")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<ScanFindingResponseDTO>>> getQubeFindings(@PathVariable UUID qubeId) {
+        List<ScanFindingResponseDTO> result = scanService.getQubeFindings(qubeId);
+        return ResponseEntity.ok(
+                Response.<List<ScanFindingResponseDTO>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Qube findings fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get security finding details by ID")
+    @GetMapping("/findings/{findingId}")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<ScanFindingResponseDTO>> getFindingById(@PathVariable UUID findingId) {
+        ScanFindingResponseDTO result = scanService.getFindingById(findingId);
+        return ResponseEntity.ok(
+                Response.<ScanFindingResponseDTO>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Finding fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get security findings for a scan job")
+    @GetMapping("/scans/{jobId}/findings")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<ScanFindingResponseDTO>>> getScanFindings(@PathVariable UUID jobId) {
+        List<ScanFindingResponseDTO> result = scanService.getScanFindings(jobId);
+        return ResponseEntity.ok(
+                Response.<List<ScanFindingResponseDTO>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Scan findings fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get tool run executions for a scan job")
+    @GetMapping("/scans/{jobId}/tools")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<ScanToolRunResponseDTO>>> getScanToolRuns(@PathVariable UUID jobId) {
+        List<ScanToolRunResponseDTO> result = scanService.getScanToolRuns(jobId);
+        return ResponseEntity.ok(
+                Response.<List<ScanToolRunResponseDTO>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Scan tool runs fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get historical logs for a scan job")
+    @GetMapping("/scans/{jobId}/logs")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<ScanLogResponseDTO>>> getScanLogs(@PathVariable UUID jobId) {
+        List<ScanLogResponseDTO> result = scanService.getScanLogs(jobId);
+        return ResponseEntity.ok(
+                Response.<List<ScanLogResponseDTO>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Scan logs fetched successfully!")
+                        .build()
+        );
+    }
+
+    @Operation(summary = "Get all historical logs for a Qube")
+    @GetMapping("/{qubeId}/logs")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<ScanLogResponseDTO>>> getQubeLogs(@PathVariable UUID qubeId) {
+        List<ScanLogResponseDTO> result = scanService.getQubeLogs(qubeId);
+        return ResponseEntity.ok(
+                Response.<List<ScanLogResponseDTO>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(result)
+                        .message("Qube logs fetched successfully!")
                         .build()
         );
     }

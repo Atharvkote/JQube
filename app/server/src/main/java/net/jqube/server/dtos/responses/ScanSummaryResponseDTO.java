@@ -1,0 +1,30 @@
+package net.jqube.server.dtos.responses;
+
+import net.jqube.server.enums.ScanStatus;
+import net.jqube.server.enums.ScanType;
+import net.jqube.server.enums.TriggerType;
+
+import java.time.Instant;
+import java.util.UUID;
+
+public record ScanSummaryResponseDTO(
+        UUID jobId,
+        UUID qubeId,
+        String qubeName,
+        Long repositoryId,
+        String commitSha,
+        ScanType scanType,
+        TriggerType triggerType,
+        ScanStatus status,
+        Integer attempt,
+        Integer criticalCount,
+        Integer highCount,
+        Integer mediumCount,
+        Integer lowCount,
+        Integer totalFindings,
+        Instant startedAt,
+        Instant completedAt,
+        String errorMessage,
+        Instant createdAt
+) {
+}

@@ -68,6 +68,22 @@ public class ScanJob extends Auditable {
 
     @Enumerated(EnumType.STRING)
     @Column(
+            name = "scan_type",
+            length = 30
+    )
+    @Builder.Default
+    private net.jqube.server.enums.ScanType scanType = net.jqube.server.enums.ScanType.ALL;
+
+    @Enumerated(EnumType.STRING)
+    @Column(
+            name = "trigger_type",
+            length = 30
+    )
+    @Builder.Default
+    private net.jqube.server.enums.TriggerType triggerType = net.jqube.server.enums.TriggerType.MANUAL;
+
+    @Enumerated(EnumType.STRING)
+    @Column(
             nullable = false,
             length = 30
     )
@@ -79,6 +95,47 @@ public class ScanJob extends Auditable {
     )
     @Builder.Default
     private Integer attempt = 0;
+
+    @Column(
+            name = "critical_count",
+            nullable = false
+    )
+    @Builder.Default
+    private Integer criticalCount = 0;
+
+    @Column(
+            name = "high_count",
+            nullable = false
+    )
+    @Builder.Default
+    private Integer highCount = 0;
+
+    @Column(
+            name = "medium_count",
+            nullable = false
+    )
+    @Builder.Default
+    private Integer mediumCount = 0;
+
+    @Column(
+            name = "low_count",
+            nullable = false
+    )
+    @Builder.Default
+    private Integer lowCount = 0;
+
+    @Column(
+            name = "total_findings",
+            nullable = false
+    )
+    @Builder.Default
+    private Integer totalFindings = 0;
+
+    @Column(
+            name = "result_location",
+            length = 1000
+    )
+    private String resultLocation;
 
     @Column(name = "started_at")
     private Instant startedAt;
