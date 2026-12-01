@@ -1,0 +1,73 @@
+version: '3.8'
+
+services:
+  ragent:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: jqube-ragent
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - RAGENT_HOST=0.0.0.0
+      - RAGENT_PORT=8000
+      - DATABASE_URL=postgresql://ragent_user:ragent_password@postgres:5432/ragent_db
+      - OLLAMA_BASE_URL=http://ollama:11434
+      - OLLAMA_DEFAULT_MODEL=qwen3.5:4b
+      - AI_DEFAULT_PROVIDER=ollama
+      - AI_LOCAL_ONLY=false
+      - AI_ENABLE_FALLBACK=true
+      - AI_FALLBACK_PROVIDER=gemini
+      - ALLOWED_WORKSPACE_ROOT=/app/workspace
+    volumes:
+      - ragent_data:/app/data
+      - ragent_workspace:/app/workspace
+    depends_on:
+      postgres:
+        condition: service_healthy
+      ollama:
+        condition: service_started
+    networks:
+      - jqube-network
+
+  postgres:
+    image: postgres:16-alpine
+    container_name: jqube-ragent-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ragent_db
+      POSTGRES_USER: ragent_user
+      POSTGRES_PASSWORD: ragent_password
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    ports:
+      - "5433:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ragent_user -d ragent_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - jqube-network
+
+  ollama:
+    image: ollama/ollama:latest
+    container_name: jqube-ollama
+    restart: unless-stopped
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_models:/root/.ollama
+    networks:
+      - jqube-network
+
+volumes:
+  ragent_data:
+  ragent_workspace:
+  postgres_data:
+  ollama_models:
+
+networks:
+  jqube-network:
+    driver: bridge
