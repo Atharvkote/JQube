@@ -2,5 +2,7 @@ package net.jqube.scanner.enums;
 
 public enum TriggerType {
     MANUAL,
-    WEBHOOK
+    WEBHOOK,
+    CLI,
+    AUTO
 }

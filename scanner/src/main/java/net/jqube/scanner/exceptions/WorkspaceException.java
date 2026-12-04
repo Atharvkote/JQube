@@ -1,7 +1,6 @@
 package net.jqube.scanner.exceptions;
 
-public class WorkspaceException extends RuntimeException {
-
+public class WorkspaceException extends ScannerException {
     public WorkspaceException(String message) {
         super(message);
     }

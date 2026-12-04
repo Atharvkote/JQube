@@ -1,61 +1,71 @@
-server:
-  port: 8083
-
 spring:
   application:
-    name: scanner
-  datasource:
-    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/jqube_scanner}
-    username: ${SPRING_DATASOURCE_USERNAME:postgres}
-    password: ${SPRING_DATASOURCE_PASSWORD:atharva}
-
-  jpa:
-    hibernate:
-      ddl-auto: validate
-    open-in-view: false
-    properties:
-      hibernate:
-        format_sql: false
-
-  flyway:
-    enabled: true
-    locations: classpath:db/migration
-
+    name: jqube-scanner
+  config:
+    import: optional:file:.env[.properties]
   rabbitmq:
     host: ${RABBITMQ_HOST:localhost}
     port: ${RABBITMQ_PORT:5672}
     username: ${RABBITMQ_USERNAME:jqube}
     password: ${RABBITMQ_PASSWORD:jqube_dev_password}
     virtual-host: ${RABBITMQ_VHOST:/}
-
     listener:
       simple:
         acknowledge-mode: manual
         prefetch: 1
         concurrency: 1
-        max-concurrency: 1
+        max-concurrency: 3
+        default-requeue-rejected: false
 
 jqube:
   rabbitmq:
-    scan-job-queue: jqube.scan.jobs
-    result-exchange: jqube.scan.result
-    result-routing-key: scan.completed
-
+    scanCommandExchange: "jqube.scan.command"
+    scanResultExchange: "jqube.scan.result"
+    scanJobQueue: "jqube.scan.jobs"
+    scanResultQueue: "jqube.scan.results"
+    verificationJobQueue: "jqube.verification.jobs"
+    scanDeadLetterExchange: "jqube.scan.dlx"
+    scanDeadLetterQueue: "jqube.scan.dead"
+    scanRequestedRoutingKey: "scan.requested"
+    scanCompletedRoutingKey: "scan.completed"
+    scanDeadLetterRoutingKey: "scan.dead"
+    scanLogRoutingKey: "scan.log"
+    verificationRequestedRoutingKey: "verification.requested"
+  server:
+    baseUrl: ${JQUBE_SERVER_URL:http://localhost:8081}
+    apiToken: ${JQUBE_INTERNAL_API_TOKEN:jqube-internal-secret-token-change-in-prod}
+    timeoutSeconds: ${JQUBE_SERVER_TIMEOUT_SECONDS:60}
+    maxRetries: 3
+    retryBackoffMs: 1000
   scanner:
     workspace:
-      root: ${SCANNER_WORKSPACE_ROOT:/tmp/jqube/scans}
+      rootDir: ${JQUBE_WORKSPACE_ROOT:C:/Project/JQube-workspaces}
+      sourcesDir: ${JQUBE_WORKSPACE_SOURCES:C:/Project/JQube-workspaces/sources}
+      reportsDir: ${JQUBE_WORKSPACE_REPORTS:C:/Project/JQube-workspaces/reports}
+      retainSources: ${JQUBE_RETAIN_SOURCES:true}
+      retainReports: true
+      gitCloneTimeoutSeconds: ${JQUBE_GIT_CLONE_TIMEOUT_SECONDS:600}
+    security:
+      allowedGitHosts:
+        - "github.com"
+        - "gitlab.com"
+        - "bitbucket.org"
+      allowLocalRepoPath: ${JQUBE_ALLOW_LOCAL_REPO_PATH:false}
+    docker:
+      executable: ${DOCKER_BIN:docker}
+      semgrepImage: ${DOCKER_SEMGREP_IMAGE:semgrep/semgrep:1.80.0}
+      gitleaksImage: ${DOCKER_GITLEAKS_IMAGE:zricethezav/gitleaks:v8.18.1}
+      trivyImage: ${DOCKER_TRIVY_IMAGE:aquasec/trivy:0.51.1}
+      memoryLimit: "2g"
+      cpusLimit: "2.0"
+      pidsLimit: 256
+      toolTimeoutSeconds: 600
+      overallJobTimeoutSeconds: 1200
+    concurrency:
+      maxConcurrentJobs: 2
 
-    timeout:
-      git: ${SCANNER_GIT_TIMEOUT:5m}
-      semgrep: ${SCANNER_SEMGREP_TIMEOUT:10m}
-      trivy: ${SCANNER_TRIVY_TIMEOUT:10m}
-      gitleaks: ${SCANNER_GITLEAKS_TIMEOUT:10m}
-
-    tools:
-      git: ${GIT_BINARY:git}
-      semgrep: ${SEMGREP_BINARY:semgrep}
-      trivy: ${TRIVY_BINARY:trivy}
-      gitleaks: ${GITLEAKS_BINARY:gitleaks}
-      semgrep-image: ${SCANNER_SEMGREP_IMAGE:semgrep/semgrep:1.80.0}
-      trivy-image: ${SCANNER_TRIVY_IMAGE:aquasec/trivy:0.48.3}
-      gitleaks-image: ${SCANNER_GITLEAKS_IMAGE:zricethezav/gitleaks:v8.18.1}
+logging:
+  level:
+    root: INFO
+    net.jqube.scanner: DEBUG
+    org.springframework.amqp: INFO

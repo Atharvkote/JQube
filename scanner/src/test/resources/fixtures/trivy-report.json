@@ -1,0 +1,39 @@
+{
+  "SchemaVersion": 2,
+  "ArtifactName": "/src",
+  "ArtifactType": "filesystem",
+  "Results": [
+    {
+      "Target": "pom.xml",
+      "Class": "lang-pkgs",
+      "Type": "pom",
+      "Vulnerabilities": [
+        {
+          "VulnerabilityID": "CVE-2022-42003",
+          "PkgName": "com.fasterxml.jackson.core:jackson-databind",
+          "InstalledVersion": "2.13.0",
+          "FixedVersion": "2.13.4.1",
+          "Severity": "CRITICAL",
+          "Title": "jackson-databind deep wrapper array nesting DoS",
+          "Description": "FasterXML jackson-databind through 2.13.4 allows a resource-exhaustion DoS via deep wrapper array nesting.",
+          "PrimaryURL": "https://avd.aquasec.com/nvd/cve-2022-42003"
+        }
+      ],
+      "Misconfigurations": [
+        {
+          "ID": "KSV001",
+          "Title": "Process can elevate privileges",
+          "Description": "A program can run with higher privileges than its parent process",
+          "Message": "allowPrivilegeEscalation is not set to false",
+          "Severity": "MEDIUM",
+          "Resolution": "Set securityContext.allowPrivilegeEscalation to false",
+          "PrimaryURL": "https://avd.aquasec.com/misconfig/ksv001",
+          "CauseMetadata": {
+            "StartLine": 25,
+            "EndLine": 30
+          }
+        }
+      ]
+    }
+  ]
+}

@@ -2,9 +2,10 @@ package net.jqube.scanner.enums;
 
 public enum ScanStatus {
     QUEUED,
-    CLONING,
-    SCANNING,
+    RUNNING,
+    PROCESSING_RESULTS,
+    PROCESSING,
     COMPLETED,
-    COMPLETED_WITH_ERRORS,
-    FAILED
+    FAILED,
+    CANCELLED
 }

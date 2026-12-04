@@ -11,17 +11,20 @@ services:
       - RABBITMQ_PORT=5672
       - RABBITMQ_USERNAME=jqube
       - RABBITMQ_PASSWORD=jqube_dev_password
-      - SPRING_DATASOURCE_URL=jdbc:postgresql://host.docker.internal:5433/caching_db
-      - SPRING_DATASOURCE_USERNAME=postgres
-      - SPRING_DATASOURCE_PASSWORD=postgres
-      # Optional: Explicitly tell Docker Desktop to route host.docker.internal
+      - JQUBE_SERVER_URL=http://host.docker.internal:8081
+      - JQUBE_INTERNAL_API_TOKEN=jqube-internal-secret-token-change-in-prod
+      - JQUBE_WORKSPACE_ROOT=/tmp/jqube/workspaces
+      - JQUBE_WORKSPACE_SOURCES=/tmp/jqube/workspaces/sources
+      - JQUBE_WORKSPACE_REPORTS=/tmp/jqube/workspaces/reports
+      - JQUBE_RETAIN_SOURCES=true
+      - JQUBE_ALLOW_LOCAL_REPO_PATH=false
     extra_hosts:
       - "host.docker.internal:host-gateway"
     ports:
       - "8082:8080"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - scanner-workspace:/tmp/jqube/scans
+      - scanner-workspace:/tmp/jqube/workspaces
 
 volumes:
   scanner-workspace:

@@ -1,0 +1,32 @@
+{
+  "results": [
+    {
+      "check_id": "java.lang.security.audit.sqli.jdbc-sqli",
+      "path": "/src/src/main/java/net/jqube/server/UserRepository.java",
+      "start": { "line": 42, "col": 12 },
+      "end": { "line": 42, "col": 55 },
+      "extra": {
+        "message": "Potential SQL injection detected via string concatenation in query execution.",
+        "severity": "ERROR",
+        "metadata": {
+          "cwe": "CWE-89",
+          "owasp": "A03:2021 - Injection"
+        }
+      }
+    },
+    {
+      "check_id": "java.lang.security.crypto.weak-hash",
+      "path": "/src/src/main/java/net/jqube/server/AuthService.java",
+      "start": { "line": 88, "col": 9 },
+      "end": { "line": 88, "col": 40 },
+      "extra": {
+        "message": "Use of weak cryptographic hash MD5 detected.",
+        "severity": "WARNING",
+        "metadata": {
+          "cwe": "CWE-328"
+        }
+      }
+    }
+  ],
+  "errors": []
+}

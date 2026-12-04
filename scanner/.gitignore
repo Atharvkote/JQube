@@ -1,23 +1,26 @@
-HELP.md
+### Maven ###
 target/
-.mvn/wrapper/maven-wrapper.jar
-!**/src/main/**/target/
-!**/src/test/**/target/
+!.mvn/wrapper/maven-wrapper.jar
 
-### STS ###
-.apt_generated
-.classpath
-.factorypath
-.project
-.settings
-.springBeans
-.sts4-cache
+### Gradle ###
+.gradle/
+build/
 
 ### IntelliJ IDEA ###
-.idea
-*.iws
+.idea/
 *.iml
 *.ipr
+*.iws
+out/
+
+### Eclipse ###
+.project
+.classpath
+.settings/
+.factorypath
+
+### VS Code ###
+.vscode/
 
 ### NetBeans ###
 /nbproject/private/
@@ -25,9 +28,57 @@ target/
 /dist/
 /nbdist/
 /.nb-gradle/
-build/
-!**/src/main/**/build/
-!**/src/test/**/build/
 
-### VS Code ###
-.vscode/
+### STS ###
+.apt_generated/
+.springBeans
+.sts4-cache/
+
+### Logs ###
+logs/
+*.log
+
+### Runtime ###
+*.pid
+*.seed
+*.pid.lock
+
+### OS Files ###
+.DS_Store
+Thumbs.db
+
+### Environment ###
+**/.env
+**/.env.*
+
+# Keep template
+!**/.env.example
+.env
+.env.*
+!.env.example
+
+### Application Secrets ###
+application-local.yml
+application-local.yaml
+application-dev.yml
+application-dev.yaml
+application-prod.yml
+application-prod.yaml
+
+### Java ###
+*.class
+*.jar
+*.war
+*.ear
+
+### Coverage ###
+coverage/
+jacoco.exec
+/site/
+
+### Test Reports ###
+surefire-reports/
+failsafe-reports/
+
+### Generated Files ###
+generated/

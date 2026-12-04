@@ -1,27 +1,46 @@
-FROM eclipse-temurin:17-jre-jammy
+# ============================================================
+# Stage 1 — Build
+# ============================================================
+FROM maven:3.9.11-eclipse-temurin-17 AS builder
 
-RUN apt-get update && apt-get install -y --no-install-recommends \
-    git \
-    curl \
-    docker.io \
-    rabbitmq-server \
-    && rm -rf /var/lib/apt/lists/*
+WORKDIR /build
 
-RUN mkdir -p /tmp/jqube/scans
+COPY pom.xml .
+RUN mvn dependency:go-offline -B
 
-ENV SCANNER_WORKSPACE_ROOT=/tmp/jqube/scans
-ENV RABBITMQ_HOST=localhost
-ENV RABBITMQ_PORT=5672
-ENV RABBITMQ_USERNAME=jqube
-ENV RABBITMQ_PASSWORD=jqube_dev_password
-ENV RABBITMQ_VHOST=/
+COPY src ./src
+RUN mvn clean package -DskipTests -B
+
+# ============================================================
+# Stage 2 — Runtime
+# ============================================================
+FROM eclipse-temurin:17-jre-jammy AS runtime
+
+# Install Git, Docker CLI, and procps for daemon management
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        git \
+        ca-certificates \
+        curl \
+        gnupg \
+        procps && \
+    install -m 0755 -d /etc/apt/keyrings && \
+    curl -fsSL https://download.docker.com/linux/ubuntu/gpg | gpg --dearmor -o /etc/apt/keyrings/docker.gpg && \
+    chmod a+r /etc/apt/keyrings/docker.gpg && \
+    echo "deb [arch=$(dpkg --print-architecture) signed-by=/etc/apt/keyrings/docker.gpg] https://download.docker.com/linux/ubuntu jammy stable" | tee /etc/apt/sources.list.d/docker.list > /dev/null && \
+    apt-get update && \
+    apt-get install -y --no-install-recommends docker-ce-cli && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
 WORKDIR /app
 
-COPY target/scanner-0.0.1-SNAPSHOT.jar app.jar
-COPY entrypoint.sh /app/entrypoint.sh
-RUN chmod +x /app/entrypoint.sh
+# Create workspace root directory
+RUN mkdir -p /tmp/jqube/workspaces/sources /tmp/jqube/workspaces/reports
 
-EXPOSE 8080 5672
+COPY --from=builder /build/target/*.jar app.jar
 
-ENTRYPOINT ["/app/entrypoint.sh"]
+HEALTHCHECK --interval=20s --timeout=5s --start-period=15s --retries=3 \
+    CMD pgrep -f "java" || exit 1
+
+ENTRYPOINT ["java", "-jar", "app.jar"]
