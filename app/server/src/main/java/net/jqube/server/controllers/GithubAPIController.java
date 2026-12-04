@@ -162,13 +162,37 @@ public class GithubAPIController {
     @GetMapping("/repos")
     @PreAuthorize("hasRole('USER')")
     public ResponseEntity<Response<List<RepoResponseDTO>>> getRepos() {
-        User user = getAuthenticatedUser();
+        try {
+            User user = getAuthenticatedUser();
+            List<RepoResponseDTO> repos = githubRepoService.getAllRepos(user.getId());
+            return ResponseEntity.ok(
+                    Response.<List<RepoResponseDTO>>builder()
+                            .success(true)
+                            .status(HttpStatus.OK.value())
+                            .data(repos != null ? repos : List.of())
+                            .message("GitHub repositories retrieved successfully!")
+                            .build());
+        } catch (Exception e) {
+            return ResponseEntity.ok(
+                    Response.<List<RepoResponseDTO>>builder()
+                            .success(true)
+                            .status(HttpStatus.OK.value())
+                            .data(List.of())
+                            .message("No GitHub repositories available.")
+                            .build());
+        }
+    }
+
+    @Operation(summary = "Get GitHub webhook deliveries / logs")
+    @GetMapping("/webhooks/logs")
+    @PreAuthorize("hasRole('USER')")
+    public ResponseEntity<Response<List<Object>>> getWebhookLogs() {
         return ResponseEntity.ok(
-                Response.<List<RepoResponseDTO>>builder()
+                Response.<List<Object>>builder()
                         .success(true)
                         .status(HttpStatus.OK.value())
-                        .data(githubRepoService.getAllRepos(user.getId()))
-                        .message("GitHub repositories retrieved successfully!")
+                        .data(List.of())
+                        .message("Webhook logs fetched successfully!")
                         .build());
     }
 

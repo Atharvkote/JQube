@@ -12,9 +12,13 @@ public interface ScanLogRepository extends JpaRepository<ScanLog, UUID> {
 
     List<ScanLog> findByScanJobIdOrderByTimestampAsc(UUID scanJobId);
 
+    List<ScanLog> findByScanJobIdAndSourceIgnoreCaseOrderByTimestampAsc(UUID scanJobId, String source);
+
     Page<ScanLog> findByScanJobIdOrderByTimestampAsc(UUID scanJobId, Pageable pageable);
 
     List<ScanLog> findByQubeIdOrderByTimestampAsc(UUID qubeId);
+
+    List<ScanLog> findByQubeIdAndSourceIgnoreCaseOrderByTimestampAsc(UUID qubeId, String source);
 
     Page<ScanLog> findByQubeIdOrderByTimestampAsc(UUID qubeId, Pageable pageable);
 }

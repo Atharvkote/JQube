@@ -19,7 +19,7 @@ import java.util.List;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/v1/qubes")
+@RequestMapping({"/api/v1/qubes", "/api/v1/scans"})
 @RequiredArgsConstructor
 @Tag(name = "Scan", description = "Scan job lifecycle operations")
 @SecurityRequirement(name = "bearerAuth")
@@ -142,8 +142,12 @@ public class ScanController {
     @Operation(summary = "Get security findings for a specific Qube")
     @GetMapping("/{qubeId}/findings")
     @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
-    public ResponseEntity<Response<List<ScanFindingResponseDTO>>> getQubeFindings(@PathVariable UUID qubeId) {
-        List<ScanFindingResponseDTO> result = scanService.getQubeFindings(qubeId);
+    public ResponseEntity<Response<List<ScanFindingResponseDTO>>> getQubeFindings(
+            @PathVariable UUID qubeId,
+            @RequestParam(required = false) String scanner) {
+        List<ScanFindingResponseDTO> result = (scanner != null && !scanner.isBlank())
+                ? scanService.getQubeFindings(qubeId, scanner)
+                : scanService.getQubeFindings(qubeId);
         return ResponseEntity.ok(
                 Response.<List<ScanFindingResponseDTO>>builder()
                         .success(true)
@@ -172,8 +176,12 @@ public class ScanController {
     @Operation(summary = "Get security findings for a scan job")
     @GetMapping("/scans/{jobId}/findings")
     @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
-    public ResponseEntity<Response<List<ScanFindingResponseDTO>>> getScanFindings(@PathVariable UUID jobId) {
-        List<ScanFindingResponseDTO> result = scanService.getScanFindings(jobId);
+    public ResponseEntity<Response<List<ScanFindingResponseDTO>>> getScanFindings(
+            @PathVariable UUID jobId,
+            @RequestParam(required = false) String scanner) {
+        List<ScanFindingResponseDTO> result = (scanner != null && !scanner.isBlank())
+                ? scanService.getScanFindings(jobId, scanner)
+                : scanService.getScanFindings(jobId);
         return ResponseEntity.ok(
                 Response.<List<ScanFindingResponseDTO>>builder()
                         .success(true)
@@ -202,8 +210,12 @@ public class ScanController {
     @Operation(summary = "Get historical logs for a scan job")
     @GetMapping("/scans/{jobId}/logs")
     @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
-    public ResponseEntity<Response<List<ScanLogResponseDTO>>> getScanLogs(@PathVariable UUID jobId) {
-        List<ScanLogResponseDTO> result = scanService.getScanLogs(jobId);
+    public ResponseEntity<Response<List<ScanLogResponseDTO>>> getScanLogs(
+            @PathVariable UUID jobId,
+            @RequestParam(required = false) String scanner) {
+        List<ScanLogResponseDTO> result = (scanner != null && !scanner.isBlank())
+                ? scanService.getScanLogs(jobId, scanner)
+                : scanService.getScanLogs(jobId);
         return ResponseEntity.ok(
                 Response.<List<ScanLogResponseDTO>>builder()
                         .success(true)
@@ -217,8 +229,12 @@ public class ScanController {
     @Operation(summary = "Get all historical logs for a Qube")
     @GetMapping("/{qubeId}/logs")
     @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
-    public ResponseEntity<Response<List<ScanLogResponseDTO>>> getQubeLogs(@PathVariable UUID qubeId) {
-        List<ScanLogResponseDTO> result = scanService.getQubeLogs(qubeId);
+    public ResponseEntity<Response<List<ScanLogResponseDTO>>> getQubeLogs(
+            @PathVariable UUID qubeId,
+            @RequestParam(required = false) String scanner) {
+        List<ScanLogResponseDTO> result = (scanner != null && !scanner.isBlank())
+                ? scanService.getQubeLogs(qubeId, scanner)
+                : scanService.getQubeLogs(qubeId);
         return ResponseEntity.ok(
                 Response.<List<ScanLogResponseDTO>>builder()
                         .success(true)

@@ -28,9 +28,24 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.access.prepost.PreAuthorize;
 
+import lombok.extern.slf4j.Slf4j;
+import net.jqube.server.repositories.ScanJobRepository;
+import net.jqube.server.models.scans.ScanJob;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.Paths;
+import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.Stream;
+
 import java.util.List;
 import java.util.UUID;
 
+@Slf4j
 @RestController
 @RequestMapping("/api/v1/qube")
 @RequiredArgsConstructor
@@ -39,6 +54,7 @@ import java.util.UUID;
 public class QubeAPIController {
 
     private final QubeService qubeService;
+    private final ScanJobRepository scanJobRepository;
 
     @Operation(
             summary = "List all Qubes for the current user",
@@ -252,6 +268,158 @@ public class QubeAPIController {
                         .success(true)
                         .status(HttpStatus.OK.value())
                         .message("Qube archived successfully!")
+                        .build()
+        );
+    }
+
+    private Path resolveQubeSourcesRoot(UUID id) {
+        List<ScanJob> scans = scanJobRepository.findByQubeIdOrderByCreatedAtDesc(id);
+        for (ScanJob scan : scans) {
+            Path candidate = Paths.get("C:/Project/JQube-workspaces/sources", scan.getId().toString());
+            if (Files.exists(candidate) && Files.isDirectory(candidate)) {
+                return candidate;
+            }
+        }
+
+        // Search reports directory for any summary.json matching this qubeId
+        Path reportsDir = Paths.get("C:/Project/JQube-workspaces/reports");
+        if (Files.exists(reportsDir) && Files.isDirectory(reportsDir)) {
+            try (Stream<Path> reportFolders = Files.list(reportsDir)) {
+                for (Path rFolder : reportFolders.filter(Files::isDirectory).toList()) {
+                    Path summaryFile = rFolder.resolve("summary.json");
+                    if (Files.exists(summaryFile)) {
+                        String summaryContent = Files.readString(summaryFile);
+                        if (summaryContent.contains(id.toString())) {
+                            Path sourcesCandidate = Paths.get("C:/Project/JQube-workspaces/sources", rFolder.getFileName().toString());
+                            if (Files.exists(sourcesCandidate) && Files.isDirectory(sourcesCandidate)) {
+                                return sourcesCandidate;
+                            }
+                        }
+                    }
+                }
+            } catch (Exception ignored) {}
+        }
+
+        // Default to newest directory in sources root directory if exists
+        Path generalSources = Paths.get("C:/Project/JQube-workspaces/sources");
+        if (Files.exists(generalSources) && Files.isDirectory(generalSources)) {
+            try (Stream<Path> subDirs = Files.list(generalSources)) {
+                Optional<Path> latestDir = subDirs
+                        .filter(Files::isDirectory)
+                        .max((p1, p2) -> {
+                            try {
+                                return Files.getLastModifiedTime(p1).compareTo(Files.getLastModifiedTime(p2));
+                            } catch (Exception e) {
+                                return 0;
+                            }
+                        });
+                if (latestDir.isPresent()) {
+                    return latestDir.get();
+                }
+            } catch (Exception ignored) {}
+        }
+
+        return null;
+    }
+
+    @Operation(
+            summary = "Get complete repository codebase file tree",
+            description = "Returns the entire file hierarchy and metadata for all project files in the cloned repository workspace."
+    )
+    @GetMapping("/{id}/tree")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<List<Map<String, Object>>>> getQubeFileTree(
+            @Parameter(description = "Qube ID")
+            @PathVariable UUID id) {
+
+        List<Map<String, Object>> filesList = new ArrayList<>();
+        Path sourcesRoot = resolveQubeSourcesRoot(id);
+
+        if (sourcesRoot != null) {
+            final Path root = sourcesRoot;
+            try (Stream<Path> stream = Files.walk(root, 15)) {
+                stream.filter(Files::isRegularFile).forEach(p -> {
+                    String relPath = root.relativize(p).toString().replace("\\", "/");
+                    if (relPath.startsWith(".git/") || relPath.contains("/node_modules/") || relPath.startsWith("node_modules/")
+                            || relPath.contains("/.next/") || relPath.startsWith(".next/")
+                            || relPath.contains("/dist/") || relPath.startsWith("dist/")
+                            || relPath.contains("/build/") || relPath.startsWith("build/")
+                            || relPath.contains("/target/") || relPath.startsWith("target/")) {
+                        return;
+                    }
+                    Map<String, Object> fileInfo = new HashMap<>();
+                    fileInfo.put("path", relPath);
+                    fileInfo.put("name", p.getFileName().toString());
+                    try {
+                        fileInfo.put("size", Files.size(p));
+                    } catch (Exception ignored) {
+                        fileInfo.put("size", 0L);
+                    }
+                    filesList.add(fileInfo);
+                });
+            } catch (Exception e) {
+                log.error("Failed to walk workspace sources for qube {}: {}", id, e.getMessage());
+            }
+        }
+
+        return ResponseEntity.ok(
+                Response.<List<Map<String, Object>>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(filesList)
+                        .message("Codebase file tree fetched successfully")
+                        .build()
+        );
+    }
+
+    @Operation(
+            summary = "Get raw file content from repository workspace",
+            description = "Reads and returns the complete original file source code from the repository checkout."
+    )
+    @GetMapping("/{id}/file")
+    @PreAuthorize("hasAnyRole('ADMIN', 'USER', 'VIEWER')")
+    public ResponseEntity<Response<Map<String, Object>>> getQubeFileContent(
+            @Parameter(description = "Qube ID")
+            @PathVariable UUID id,
+            @Parameter(description = "Relative file path inside workspace")
+            @RequestParam String path) {
+
+        String content = "";
+        Path sourcesRoot = resolveQubeSourcesRoot(id);
+
+        if (sourcesRoot != null) {
+            String cleanRel = path.replace("\\", "/").replaceAll("^/+", "");
+            Path targetFile = sourcesRoot.resolve(cleanRel).normalize();
+            if (!Files.exists(targetFile) || !Files.isRegularFile(targetFile)) {
+                if (cleanRel.startsWith("app/")) {
+                    targetFile = sourcesRoot.resolve(cleanRel.substring(4)).normalize();
+                } else {
+                    targetFile = sourcesRoot.resolve("app/" + cleanRel).normalize();
+                }
+            }
+            if (Files.exists(targetFile) && Files.isRegularFile(targetFile)) {
+                try {
+                    content = Files.readString(targetFile, StandardCharsets.UTF_8);
+                } catch (Exception e) {
+                    try {
+                        content = new String(Files.readAllBytes(targetFile), StandardCharsets.ISO_8859_1);
+                    } catch (Exception ex) {
+                        content = "// Unable to decode file content";
+                    }
+                }
+            }
+        }
+
+        Map<String, Object> res = new HashMap<>();
+        res.put("path", path);
+        res.put("content", content);
+
+        return ResponseEntity.ok(
+                Response.<Map<String, Object>>builder()
+                        .success(true)
+                        .status(HttpStatus.OK.value())
+                        .data(res)
+                        .message("File content fetched successfully")
                         .build()
         );
     }

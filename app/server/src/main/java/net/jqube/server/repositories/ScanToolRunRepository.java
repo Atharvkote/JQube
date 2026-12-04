@@ -11,4 +11,8 @@ public interface ScanToolRunRepository extends JpaRepository<ScanToolRun, UUID> 
     List<ScanToolRun> findByScanJobIdOrderByStartedAtAsc(UUID scanJobId);
 
     List<ScanToolRun> findByScanJobId(UUID scanJobId);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.transaction.annotation.Transactional
+    void deleteByScanJobId(UUID scanJobId);
 }

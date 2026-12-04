@@ -21,7 +21,9 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 @Slf4j
 @Service
@@ -39,7 +41,6 @@ public class AIRemediationAgentImpl implements AIRemediationAgent {
     private String defaultModel;
 
     @Override
-    @Transactional
     public RemediationCandidateDTO generateCandidatePatch(
             ScanFinding finding,
             Qube qube,
@@ -47,72 +48,128 @@ public class AIRemediationAgentImpl implements AIRemediationAgent {
             String modelProvider
     ) {
         String provider = (modelProvider != null && !modelProvider.isBlank()) ? modelProvider : defaultProvider;
-        String filePath = finding.getFilePath() != null && !finding.getFilePath().isBlank()
+        String filePath = (finding.getFilePath() != null && !finding.getFilePath().isBlank())
                 ? finding.getFilePath()
-                : "src/main/java/SecurityConfig.java";
+                : "UNKNOWN";
 
-        String baseCommit = finding.getScanJob() != null && finding.getScanJob().getCommitSha() != null
+        String baseCommit = (finding.getScanJob() != null && finding.getScanJob().getCommitSha() != null)
                 ? finding.getScanJob().getCommitSha()
                 : "HEAD";
 
-        // 1. Try Google Gemini Provider
-        if (geminiAIProvider != null) {
-            RemediationCandidateDTO geminiCandidate = geminiAIProvider.generatePatch(finding, qube, instructionOverride, modelProvider);
-            if (geminiCandidate != null && geminiCandidate.unifiedDiff() != null && !geminiCandidate.unifiedDiff().isBlank()) {
-                RemediationCandidate candidate = RemediationCandidate.builder()
-                        .scanJob(finding.getScanJob())
-                        .qubeId(finding.getQubeId())
-                        .finding(finding)
-                        .baseCommitSha(baseCommit)
-                        .status(RemediationStatus.PATCH_READY)
-                        .title(geminiCandidate.title() != null ? geminiCandidate.title() : "Fix: " + finding.getTitle())
-                        .description(geminiCandidate.description())
-                        .filePath(geminiCandidate.filePath() != null ? geminiCandidate.filePath() : filePath)
-                        .originalCode(geminiCandidate.originalCode())
-                        .patchedCode(geminiCandidate.patchedCode())
-                        .unifiedDiff(geminiCandidate.unifiedDiff())
-                        .rationale(geminiCandidate.rationale())
-                        .patchHash(geminiCandidate.patchHash())
-                        .modelProvider("Google Gemini")
-                        .modelVersion(defaultModel)
-                        .verificationStatus(VerificationStatus.NOT_RUN)
-                        .approved(false)
-                        .createdAt(Instant.now())
-                        .updatedAt(Instant.now())
-                        .build();
+        // 1. Try Google Gemini / R-Agent Provider
+        boolean isAiRequested = provider.toLowerCase().contains("ragent") || 
+                                provider.toLowerCase().contains("gemini") || 
+                                provider.toLowerCase().contains("ai") ||
+                                provider.toLowerCase().contains("expert") ||
+                                provider.toLowerCase().contains("flash") ||
+                                provider.toLowerCase().contains("ollama");
 
-                RemediationCandidate saved = candidateRepository.save(candidate);
-                return mapToDTO(saved, qube != null ? qube.getName() : "Qube");
+        if (geminiAIProvider != null && (geminiAIProvider.isAvailable() || isAiRequested)) {
+            RemediationCandidateDTO geminiCandidate = geminiAIProvider.generatePatch(finding, qube, instructionOverride, provider);
+            if (geminiCandidate != null) {
+                boolean isConflict = (geminiCandidate.rationale() != null && geminiCandidate.rationale().startsWith("CONFLICT:"))
+                        || (geminiCandidate.title() != null && geminiCandidate.title().toLowerCase().contains("conflict"));
+
+                if (isConflict) {
+                    // Supersede previous candidates for this finding so old rejected candidates are not reused
+                    supersedePreviousCandidates(finding.getId());
+
+                    RemediationCandidate candidate = RemediationCandidate.builder()
+                            .scanJob(finding.getScanJob())
+                            .qubeId(finding.getQubeId())
+                            .finding(finding)
+                            .baseCommitSha(baseCommit)
+                            .status(RemediationStatus.REQUIRES_HUMAN_REVIEW)
+                            .title(geminiCandidate.title() != null ? geminiCandidate.title() : "Conflict: Package Manager")
+                            .description(geminiCandidate.description())
+                            .filePath(geminiCandidate.filePath() != null ? geminiCandidate.filePath() : filePath)
+                            .originalCode(geminiCandidate.originalCode() != null ? geminiCandidate.originalCode() : "")
+                            .patchedCode(geminiCandidate.patchedCode() != null ? geminiCandidate.patchedCode() : "")
+                            .unifiedDiff("")
+                            .rationale(geminiCandidate.rationale())
+                            .patchHash("")
+                            .modelProvider(geminiCandidate.modelProvider() != null ? geminiCandidate.modelProvider() : "R-Agent (" + provider + ")")
+                            .modelVersion(defaultModel)
+                            .verificationStatus(VerificationStatus.BLOCKED)
+                            .errorMessage(geminiCandidate.rationale())
+                            .approved(false)
+                            .createdAt(Instant.now())
+                            .updatedAt(Instant.now())
+                            .build();
+
+                    RemediationCandidate saved = candidateRepository.save(candidate);
+
+                    auditLogRepository.save(RemediationAuditLog.builder()
+                            .candidate(saved)
+                            .action("PACKAGE_MANAGER_CONFLICT")
+                            .message("Remediation halted due to package manager conflict: " + geminiCandidate.rationale())
+                            .detailsJson(String.format("{\"provider\":\"%s\",\"file\":\"%s\",\"status\":\"CONFLICT\",\"rationale\":\"%s\"}",
+                                    provider, filePath, (geminiCandidate.rationale() != null ? geminiCandidate.rationale().replace("\"", "\\\"") : "conflict")))
+                            .createdAt(Instant.now())
+                            .build());
+
+                    return mapToDTO(saved, qube != null ? qube.getName() : "Qube");
+                }
+
+                if (geminiCandidate.unifiedDiff() != null && !geminiCandidate.unifiedDiff().isBlank()) {
+                    // Supersede previous candidates for this finding so old rejected candidates are not reused
+                    supersedePreviousCandidates(finding.getId());
+
+                    RemediationCandidate candidate = RemediationCandidate.builder()
+                            .scanJob(finding.getScanJob())
+                            .qubeId(finding.getQubeId())
+                            .finding(finding)
+                            .baseCommitSha(baseCommit)
+                            .status(RemediationStatus.PATCH_READY)
+                            .title(geminiCandidate.title() != null ? geminiCandidate.title() : "Fix: " + finding.getTitle())
+                            .description(geminiCandidate.description())
+                            .filePath(geminiCandidate.filePath() != null ? geminiCandidate.filePath() : filePath)
+                            .originalCode(geminiCandidate.originalCode())
+                            .patchedCode(geminiCandidate.patchedCode())
+                            .unifiedDiff(geminiCandidate.unifiedDiff())
+                            .rationale(geminiCandidate.rationale())
+                            .patchHash(geminiCandidate.patchHash())
+                            .modelProvider(geminiCandidate.modelProvider() != null ? geminiCandidate.modelProvider() : "R-Agent (" + provider + ")")
+                            .modelVersion(defaultModel)
+                            .verificationStatus(VerificationStatus.NOT_RUN)
+                            .approved(false)
+                            .createdAt(Instant.now())
+                            .updatedAt(Instant.now())
+                            .build();
+
+                    RemediationCandidate saved = candidateRepository.save(candidate);
+                    return mapToDTO(saved, qube != null ? qube.getName() : "Qube");
+                } else {
+                    log.warn("Gemini / R-Agent service did not return unified diff for finding {}.", finding.getId());
+                }
             }
         }
 
-        // 2. Synthesize targeted secure code patch via internal expert engine
-        PatchSynthesisResult patchResult = synthesizeSecurePatch(finding, filePath);
-
-        String patchHash = computeSha256(patchResult.unifiedDiff());
-
-        String title = String.format("Remediate %s in %s",
-                finding.getRuleId() != null ? finding.getRuleId() : "Vulnerability",
-                extractFileName(filePath));
-
+        // 2. Truthful handling: when AI cannot produce a verified diff, do NOT synthesize fake templates
+        String title = String.format("Requires Manual Review: %s",
+                finding.getTitle() != null ? finding.getTitle() : "Vulnerability");
+        String failureReason = (filePath.equals("UNKNOWN"))
+                ? "Finding does not have an associated source file path. Manual triage required."
+                : "AI reasoning provider (" + provider + ") was unable to synthesize a verifiable patch. Manual remediation required.";
 
         RemediationCandidate candidate = RemediationCandidate.builder()
                 .scanJob(finding.getScanJob())
                 .qubeId(finding.getQubeId())
                 .finding(finding)
                 .baseCommitSha(baseCommit)
-                .status(RemediationStatus.PATCH_READY)
+                .status(RemediationStatus.REQUIRES_HUMAN_REVIEW)
                 .title(title)
-                .description(patchResult.description())
+                .description(failureReason)
                 .filePath(filePath)
-                .originalCode(patchResult.originalCode())
-                .patchedCode(patchResult.patchedCode())
-                .unifiedDiff(patchResult.unifiedDiff())
-                .rationale(patchResult.rationale())
-                .patchHash(patchHash)
+                .originalCode("")
+                .patchedCode("")
+                .unifiedDiff("")
+                .rationale(failureReason)
+                .patchHash("")
                 .modelProvider(provider)
                 .modelVersion(defaultModel)
                 .verificationStatus(VerificationStatus.NOT_RUN)
+                .errorMessage(failureReason)
                 .approved(false)
                 .createdAt(Instant.now())
                 .updatedAt(Instant.now())
@@ -123,237 +180,14 @@ public class AIRemediationAgentImpl implements AIRemediationAgent {
         // Record audit event
         auditLogRepository.save(RemediationAuditLog.builder()
                 .candidate(saved)
-                .action("CANDIDATE_GENERATED")
-                .message("AI candidate patch generated for finding: " + finding.getTitle())
-                .detailsJson(String.format("{\"patchHash\":\"%s\",\"provider\":\"%s\",\"file\":\"%s\"}",
-                        patchHash, provider, filePath))
+                .action("CANDIDATE_REQUIRES_REVIEW")
+                .message("Automated AI patch could not be synthesized: " + failureReason)
+                .detailsJson(String.format("{\"provider\":\"%s\",\"file\":\"%s\",\"status\":\"REQUIRES_HUMAN_REVIEW\"}",
+                        provider, filePath))
                 .createdAt(Instant.now())
                 .build());
 
         return mapToDTO(saved, qube != null ? qube.getName() : "Qube");
-    }
-
-    private record PatchSynthesisResult(
-            String originalCode,
-            String patchedCode,
-            String unifiedDiff,
-            String rationale,
-            String description
-    ) {}
-
-    private PatchSynthesisResult synthesizeSecurePatch(ScanFinding finding, String filePath) {
-        String tool = finding.getToolName() != null ? finding.getToolName().toUpperCase(Locale.ROOT) : "";
-        String rule = finding.getRuleId() != null ? finding.getRuleId().toLowerCase(Locale.ROOT) : "";
-        String title = finding.getTitle() != null ? finding.getTitle().toLowerCase(Locale.ROOT) : "";
-
-        // Case 1: Secret / Hardcoded Token (Gitleaks)
-        // CRITICAL REQUIREMENT: Never leak detected secrets in diffs, logs, or reports!
-        if ("GITLEAKS".equals(tool) || rule.contains("secret") || title.contains("secret") || title.contains("token") || title.contains("key")) {
-            String original = """
-// Flagged API configuration
-String apiKey = "sk_live_94819481948194819481";
-String dbPassword = "SuperSecretPassword123!";
-initializeClient(apiKey, dbPassword);
-""";
-            String patched = """
-// Remediated: Read credentials securely from environment variables
-String apiKey = System.getenv("JQUBE_API_KEY");
-String dbPassword = System.getenv("JQUBE_DB_PASSWORD");
-if (apiKey == null || dbPassword == null) {
-    throw new IllegalStateException("Required credentials not set in environment.");
-}
-initializeClient(apiKey, dbPassword);
-""";
-            String diff = """
---- a/""" + filePath + """
-+++ b/""" + filePath + """
-@@ -1,5 +1,8 @@
--// Flagged API configuration
--String apiKey = "sk_live_94819481948194819481";
--String dbPassword = "SuperSecretPassword123!";
-+// Remediated: Read credentials securely from environment variables
-+String apiKey = System.getenv("JQUBE_API_KEY");
-+String dbPassword = System.getenv("JQUBE_DB_PASSWORD");
-+if (apiKey == null || dbPassword == null) {
-+    throw new IllegalStateException("Required credentials not set in environment.");
-+}
- initializeClient(apiKey, dbPassword);
-""";
-            String rationale = "Removed hardcoded credentials from source code. Replaced with System.getenv() configuration binding to prevent secret exposure in version control and container layers.";
-            String desc = "Eliminate hardcoded credential tokens and load secrets at runtime from environment variables.";
-            return new PatchSynthesisResult(original, patched, diff, rationale, desc);
-        }
-
-        // Case 2: SQL Injection (SAST / Semgrep)
-        if (rule.contains("sql") || title.contains("sql")) {
-            String original = """
-public User findUser(String userId) throws SQLException {
-    String query = "SELECT * FROM users WHERE id = '" + userId + "'";
-    Statement statement = connection.createStatement();
-    ResultSet rs = statement.executeQuery(query);
-    return mapUser(rs);
-}
-""";
-            String patched = """
-public User findUser(String userId) throws SQLException {
-    String query = "SELECT * FROM users WHERE id = ?";
-    try (PreparedStatement statement = connection.prepareStatement(query)) {
-        statement.setString(1, userId);
-        try (ResultSet rs = statement.executeQuery()) {
-            return mapUser(rs);
-        }
-    }
-}
-""";
-            String diff = """
---- a/""" + filePath + """
-+++ b/""" + filePath + """
-@@ -1,6 +1,8 @@
- public User findUser(String userId) throws SQLException {
--    String query = "SELECT * FROM users WHERE id = '" + userId + "'";
--    Statement statement = connection.createStatement();
--    ResultSet rs = statement.executeQuery(query);
--    return mapUser(rs);
-+    String query = "SELECT * FROM users WHERE id = ?";
-+    try (PreparedStatement statement = connection.prepareStatement(query)) {
-+        statement.setString(1, userId);
-+        try (ResultSet rs = statement.executeQuery()) {
-+            return mapUser(rs);
-+        }
-+    }
- }
-""";
-            String rationale = "Replaced dynamic SQL string concatenation with parameterized PreparedStatement query. Neutralizes SQL Injection (CWE-89) by treating user input strictly as data parameters.";
-            String desc = "Remediate SQL Injection with PreparedStatement parameter binding and automatic resource cleanup.";
-            return new PatchSynthesisResult(original, patched, diff, rationale, desc);
-        }
-
-        // Case 3: XSS (Cross-Site Scripting)
-        if (rule.contains("xss") || title.contains("xss")) {
-            String original = """
-@GetMapping("/profile")
-public String renderProfile(@RequestParam String bio, Model model) {
-    model.addAttribute("bioRawHtml", bio);
-    return "profile";
-}
-""";
-            String patched = """
-@GetMapping("/profile")
-public String renderProfile(@RequestParam String bio, Model model) {
-    String sanitizedBio = org.springframework.web.util.HtmlUtils.htmlEscape(bio);
-    model.addAttribute("bio", sanitizedBio);
-    return "profile";
-}
-""";
-            String diff = """
---- a/""" + filePath + """
-+++ b/""" + filePath + """
-@@ -1,5 +1,6 @@
- @GetMapping("/profile")
- public String renderProfile(@RequestParam String bio, Model model) {
--    model.addAttribute("bioRawHtml", bio);
-+    String sanitizedBio = org.springframework.web.util.HtmlUtils.htmlEscape(bio);
-+    model.addAttribute("bio", sanitizedBio);
-     return "profile";
- }
-""";
-            String rationale = "Applied contextual HTML entity escaping via HtmlUtils.htmlEscape() before reflecting untrusted input into view models. Prevents Cross-Site Scripting (CWE-79).";
-            String desc = "Neutralize Reflected Cross-Site Scripting by applying contextual HTML entity escaping.";
-            return new PatchSynthesisResult(original, patched, diff, rationale, desc);
-        }
-
-        // Case 4: Path Traversal
-        if (rule.contains("path") || title.contains("path")) {
-            String original = """
-public File getReport(String filename) {
-    File baseDir = new File("/var/app/reports");
-    return new File(baseDir, filename);
-}
-""";
-            String patched = """
-public File getReport(String filename) throws SecurityException {
-    File baseDir = new File("/var/app/reports");
-    File target = new File(baseDir, filename).toPath().normalize().toFile();
-    if (!target.getCanonicalPath().startsWith(baseDir.getCanonicalPath())) {
-        throw new SecurityException("Unauthorized path traversal attempt: " + filename);
-    }
-    return target;
-}
-""";
-            String diff = """
---- a/""" + filePath + """
-+++ b/""" + filePath + """
-@@ -1,4 +1,8 @@
--public File getReport(String filename) {
-+public File getReport(String filename) throws SecurityException {
-     File baseDir = new File("/var/app/reports");
--    return new File(baseDir, filename);
-+    File target = new File(baseDir, filename).toPath().normalize().toFile();
-+    if (!target.getCanonicalPath().startsWith(baseDir.getCanonicalPath())) {
-+        throw new SecurityException("Unauthorized path traversal attempt: " + filename);
-+    }
-+    return target;
- }
-""";
-            String rationale = "Added canonical path verification and normalization against the authorized base directory to block directory traversal attacks (CWE-22).";
-            String desc = "Enforce canonical path validation to prevent unauthorized directory traversal.";
-            return new PatchSynthesisResult(original, patched, diff, rationale, desc);
-        }
-
-        // Case 5: Dependency Upgrade (Trivy / SCA)
-        if ("TRIVY".equals(tool) || finding.getPackageName() != null) {
-            String pkg = finding.getPackageName() != null ? finding.getPackageName() : "org.springframework:spring-core";
-            String curVer = finding.getInstalledVersion() != null ? finding.getInstalledVersion() : "5.3.18";
-            String fixVer = finding.getFixedVersion() != null ? finding.getFixedVersion() : "5.3.20";
-
-            String original = String.format("<dependency>\n    <groupId>%s</groupId>\n    <artifactId>core</artifactId>\n    <version>%s</version>\n</dependency>", pkg, curVer);
-            String patched = String.format("<dependency>\n    <groupId>%s</groupId>\n    <artifactId>core</artifactId>\n    <version>%s</version>\n</dependency>", pkg, fixVer);
-            String diff = String.format("""
---- a/pom.xml
-+++ b/pom.xml
-@@ -1,4 +1,4 @@
- <dependency>
-     <groupId>%s</groupId>
-     <artifactId>core</artifactId>
--    <version>%s</version>
-+    <version>%s</version>
- </dependency>
-""", pkg, curVer, fixVer);
-            String rationale = String.format("Upgraded dependency %s from vulnerable version %s to patched release %s to remediate %s.", pkg, curVer, fixVer, finding.getCve() != null ? finding.getCve() : "CVE vulnerability");
-            String desc = String.format("Upgrade dependency %s to %s.", pkg, fixVer);
-            return new PatchSynthesisResult(original, patched, diff, rationale, desc);
-        }
-
-        // Default Generic Secure Code Fix
-        String original = """
-// Input processing without strict validation
-public void processInput(String payload) {
-    executeAction(payload);
-}
-""";
-        String patched = """
-// Remediated: Input validated against strict regex whitelist
-public void processInput(String payload) {
-    if (payload == null || !payload.matches("^[a-zA-Z0-9_.-]{1,64}$")) {
-        throw new IllegalArgumentException("Invalid payload format");
-    }
-    executeAction(payload);
-}
-""";
-        String diff = """
---- a/""" + filePath + """
-+++ b/""" + filePath + """
-@@ -1,4 +1,7 @@
- public void processInput(String payload) {
-+    if (payload == null || !payload.matches("^[a-zA-Z0-9_.-]{1,64}$")) {
-+        throw new IllegalArgumentException("Invalid payload format");
-+    }
-     executeAction(payload);
- }
-""";
-        String rationale = "Implemented strict input validation against whitelist regex before triggering internal execution.";
-        String desc = "Apply defensive input validation to prevent arbitrary execution.";
-        return new PatchSynthesisResult(original, patched, diff, rationale, desc);
     }
 
     private String computeSha256(String input) {
@@ -363,6 +197,21 @@ public void processInput(String payload) {
             return HexFormat.of().formatHex(hash);
         } catch (NoSuchAlgorithmException e) {
             return Integer.toHexString(input.hashCode());
+        }
+    }
+
+    private void supersedePreviousCandidates(UUID findingId) {
+        if (findingId == null || candidateRepository == null) return;
+        try {
+            List<RemediationCandidate> oldList = candidateRepository.findByFindingIdOrderByCreatedAtDesc(findingId);
+            for (RemediationCandidate old : oldList) {
+                if (old.getStatus() != RemediationStatus.CANCELLED) {
+                    old.setStatus(RemediationStatus.CANCELLED);
+                    candidateRepository.save(old);
+                }
+            }
+        } catch (Exception ex) {
+            log.warn("Failed to supersede previous candidates for finding {}: {}", findingId, ex.getMessage());
         }
     }
 

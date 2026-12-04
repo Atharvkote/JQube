@@ -41,6 +41,20 @@ public class OutboxEvent {
     @Builder.Default
     private Integer attempts = 0;
 
+    @Column(nullable = false)
+    @Builder.Default
+    private Integer maxAttempts = 5;
+
+    @Column(nullable = false)
+    @Builder.Default
+    private Instant nextAttemptAt = Instant.now();
+
+    @Column(length = 100)
+    private String lockOwner;
+
+    @Column
+    private Instant lockExpiresAt;
+
     @Column(length = 1000)
     private String lastError;
 

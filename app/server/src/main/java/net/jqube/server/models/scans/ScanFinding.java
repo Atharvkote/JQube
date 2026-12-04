@@ -70,6 +70,15 @@ public class ScanFinding {
     @Column(length = 100)
     private String cve;
 
+    @Column(length = 100)
+    private String cwe;
+
+    @Column(name = "cvss_score")
+    private Double cvssScore;
+
+    @Column(columnDefinition = "TEXT")
+    private String remediation;
+
     @Column(name = "package_name")
     private String packageName;
 

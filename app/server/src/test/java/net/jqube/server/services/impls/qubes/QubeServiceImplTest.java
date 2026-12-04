@@ -168,7 +168,7 @@ class QubeServiceImplTest {
                         new BranchResponseDTO("main", new BranchCommitDTO("abc123", "https://api.github.com/repos/octocat/Hello-World/git/commits/abc123"), false),
                         new BranchResponseDTO("develop", new BranchCommitDTO("def456", "https://api.github.com/repos/octocat/Hello-World/git/commits/def456"), false)
                 ));
-        when(qubeRepository.existsBySlugAndIsDeletedFalse("my-security-qube")).thenReturn(false);
+        when(qubeRepository.findBySlug("my-security-qube")).thenReturn(Optional.empty());
         when(qubeRepository.save(any(Qube.class))).thenAnswer(invocation -> {
             Qube q = invocation.getArgument(0);
             q.setId(UUID.randomUUID());

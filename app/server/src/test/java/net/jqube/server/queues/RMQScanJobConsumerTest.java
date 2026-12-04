@@ -31,6 +31,12 @@ class RMQScanJobConsumerTest {
     @Mock
     private QubeMetricsRepository qubeMetricsRepository;
     @Mock
+    private PipelineExecutionRepository pipelineExecutionRepository;
+    @Mock
+    private PipelineStageExecutionRepository pipelineStageExecutionRepository;
+    @Mock
+    private net.jqube.server.services.remediation.SecurityPolicyService securityPolicyService;
+    @Mock
     private SseLogService sseLogService;
 
     private RMQScanJobConsumer consumer;
@@ -42,6 +48,9 @@ class RMQScanJobConsumerTest {
                 scanToolRunRepository,
                 scanFindingRepository,
                 qubeMetricsRepository,
+                pipelineExecutionRepository,
+                pipelineStageExecutionRepository,
+                securityPolicyService,
                 sseLogService,
                 new ObjectMapper()
         );

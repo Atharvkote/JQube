@@ -29,11 +29,21 @@ public class RemediationAuditLog {
     @JoinColumn(name = "candidate_id", nullable = false)
     private RemediationCandidate candidate;
 
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "revision_id")
+    private RemediationRevision revision;
+
     @Column(nullable = false, length = 50)
     private String action;
 
     @Column(name = "actor_id")
     private UUID actorId;
+
+    @Column(name = "actor_username", length = 100)
+    private String actorUsername;
+
+    @Column(name = "decision", length = 50)
+    private String decision;
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String message;

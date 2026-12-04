@@ -20,7 +20,6 @@ public class ScanStreamController {
     private final SseLogService sseLogService;
 
     @GetMapping(path = "/stream/{qubeId}", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    @CrossOrigin(origins = "*") // Allow frontend to connect without CORS issues
     public SseEmitter streamLogs(@PathVariable UUID qubeId) {
         return sseLogService.createEmitter(qubeId);
     }

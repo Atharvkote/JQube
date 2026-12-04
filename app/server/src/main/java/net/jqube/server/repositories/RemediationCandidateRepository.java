@@ -27,4 +27,8 @@ public interface RemediationCandidateRepository extends JpaRepository<Remediatio
     List<RemediationCandidate> findByPullRequestNumberIsNotNullOrderByCreatedAtDesc();
 
     List<RemediationCandidate> findByQubeIdInAndPullRequestNumberIsNotNullOrderByCreatedAtDesc(List<UUID> qubeIds);
+
+    long countByQubeId(UUID qubeId);
+
+    long countByQubeIdAndStatus(UUID qubeId, RemediationStatus status);
 }

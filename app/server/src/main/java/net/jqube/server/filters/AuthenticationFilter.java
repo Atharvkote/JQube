@@ -52,13 +52,23 @@ public class AuthenticationFilter extends OncePerRequestFilter {
 
         try {
 
+            String token = null;
             final String authHeader = request.getHeader("Authorization");
-            if (authHeader == null || !authHeader.startsWith("Bearer ")) {
+            if (authHeader != null && authHeader.startsWith("Bearer ")) {
+                token = authHeader.substring(7);
+            } else {
+                // Support token query parameter for EventSource / SSE connections
+                String queryToken = request.getParameter("token");
+                if (queryToken != null && !queryToken.isBlank()) {
+                    token = queryToken;
+                }
+            }
+
+            if (token == null) {
                 filterChain.doFilter(request, response);
                 return;
             }
 
-            String token = authHeader.substring(7);
             String username = jwtService.extractUsername(token);
             Authentication authentication =
                     SecurityContextHolder.getContext().getAuthentication();
@@ -68,7 +78,7 @@ public class AuthenticationFilter extends OncePerRequestFilter {
                         userRepository.findByUsernameWithRoles(username)
                                 .orElseThrow(() -> new UsernameNotFoundException("User not found"));
                 UserDetails userDetails = user;
-                System.out.println("Authorities: " + userDetails.getAuthorities());
+                //System.out.println("Authorities: " + userDetails.getAuthorities());
 
                 if (jwtService.isTokenValid(token, userDetails)) {
                     UsernamePasswordAuthenticationToken authToken =

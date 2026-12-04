@@ -47,21 +47,26 @@ public class GithubRepoServiceImpl implements GithubRepoService {
     private final CacheManager cacheManager;
 
     private String getAccessToken(UUID userId) {
-        User user = userRepository.findById(userId)
-                .orElseThrow(() ->
-                        new UserNotFoundException("User not found."));
+        if (userId == null) {
+            return null;
+        }
 
-        GithubAccount githubAccount =
-                githubAccountRepository
-                        .findByUser(user)
-                        .orElseThrow(() ->
-                                new GithubAuthenticationException(
-                                        "GitHub account not connected."
-                                ));
+        User user = userRepository.findById(userId).orElse(null);
+        if (user == null) {
+            return null;
+        }
 
-        return encryptionService.decrypt(
-                githubAccount.getEncryptedAccessToken()
-        );
+        GithubAccount githubAccount = githubAccountRepository.findByUser(user).orElse(null);
+        if (githubAccount == null || githubAccount.getEncryptedAccessToken() == null || githubAccount.getEncryptedAccessToken().isBlank()) {
+            return null;
+        }
+
+        try {
+            return encryptionService.decrypt(githubAccount.getEncryptedAccessToken());
+        } catch (Exception ex) {
+            log.warn("Failed to decrypt GitHub access token for user {}: {}", userId, ex.getMessage());
+            return null;
+        }
     }
 
     private RestClient.RequestHeadersSpec<?> githubGet(
@@ -69,13 +74,17 @@ public class GithubRepoServiceImpl implements GithubRepoService {
             String uri,
             Object... uriVariables
     ) {
+        String token = getAccessToken(userId);
+        if (token == null) {
+            throw new GithubAuthenticationException("GitHub account not connected or token unavailable.");
+        }
 
         return restClient
                 .get()
                 .uri(uri, uriVariables)
                 .header(
                         GithubConstants.AUTHORIZATION,
-                        GithubConstants.BEARER + getAccessToken(userId)
+                        GithubConstants.BEARER + token
                 )
                 .accept(MediaType.parseMediaType(GithubConstants.ACCEPT));
     }
@@ -91,24 +100,34 @@ public class GithubRepoServiceImpl implements GithubRepoService {
 
     @Override
     public List<RepoResponseDTO> getAllRepos(UUID userId) {
-        Objects.requireNonNull(userId, "User ID must not be null.");
+        if (userId == null) {
+            return List.of();
+        }
+
+        String token = getAccessToken(userId);
+        if (token == null || token.isBlank()) {
+            log.info("User {} has no connected GitHub account or token is unavailable. Returning empty repos list.", userId);
+            return List.of();
+        }
 
         RepoResponseDTO[] repositories;
         try {
-            repositories = githubGet(
-                    userId,
-                    GithubConstants.USER_REPOS_ENDPOINT
-            )
+            repositories = restClient
+                    .get()
+                    .uri(GithubConstants.USER_REPOS_ENDPOINT)
+                    .header(GithubConstants.AUTHORIZATION, GithubConstants.BEARER + token)
+                    .accept(MediaType.parseMediaType(GithubConstants.ACCEPT))
                     .retrieve()
                     .body(RepoResponseDTO[].class);
         } catch (HttpClientErrorException.NotFound ex) {
             log.warn("GitHub repos not found for user {}", userId);
             return List.of();
-        } catch (RestClientException ex) {
-            log.error("Failed to fetch repos for user {}", userId, ex);
-            throw new GithubAuthenticationException(
-                    "Failed to fetch repositories: " + ex.getMessage()
-            );
+        } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden ex) {
+            log.warn("GitHub token expired or unauthorized for user {}: {}", userId, ex.getMessage());
+            return List.of();
+        } catch (Exception ex) {
+            log.error("Failed to fetch repos for user {}: {}", userId, ex.getMessage());
+            return List.of();
         }
 
         if (repositories == null) {

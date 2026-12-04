@@ -32,8 +32,10 @@ public class RMQScanLogConsumer {
             return;
         }
 
+        String sanitizedLog = sanitizeLog(message.log());
+
         // 1. Emit live log via SSE
-        sseLogService.emitLog(message.qubeId(), message.log());
+        sseLogService.emitLog(message.qubeId(), sanitizedLog);
 
         // 2. Persist log to database
         try {
@@ -43,7 +45,7 @@ public class RMQScanLogConsumer {
                     .source(message.source() != null ? message.source() : "SCANNER")
                     .logLevel(message.level() != null ? message.level() : "INFO")
                     .eventType(message.eventType() != null ? message.eventType() : "LOG")
-                    .message(message.log())
+                    .message(sanitizedLog)
                     .timestamp(message.timestamp() != null ? message.timestamp() : Instant.now())
                     .build();
 
@@ -51,5 +53,12 @@ public class RMQScanLogConsumer {
         } catch (Exception e) {
             log.error("Failed to persist scan log for qubeId={}: {}", message.qubeId(), e.getMessage());
         }
+    }
+
+    private String sanitizeLog(String raw) {
+        if (raw == null) {
+            return "";
+        }
+        return org.springframework.web.util.HtmlUtils.htmlEscape(raw);
     }
 }

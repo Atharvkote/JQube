@@ -17,5 +17,18 @@ public enum RemediationStatus {
     PR_CREATED,
     PR_FAILED,
     REJECTED,
-    CANCELLED
+    CANCELLED,
+
+    // Phase 5: Continuous Security Feedback, Merge-Aware Lifecycle & Post-Merge Verification
+    CI_PENDING,
+    CI_PASSED,
+    CI_FAILED,
+    MERGED_PENDING_VERIFICATION,
+    POST_MERGE_VERIFYING,
+    RESOLVED,
+    PR_CLOSED_UNMERGED,
+    UNRESOLVED_AFTER_MERGE,
+    REGRESSION_DETECTED,
+    POST_MERGE_VERIFICATION_FAILED,
+    REQUIRES_HUMAN_REVIEW
 }

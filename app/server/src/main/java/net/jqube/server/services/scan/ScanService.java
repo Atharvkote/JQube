@@ -24,13 +24,21 @@ public interface ScanService {
 
     List<ScanFindingResponseDTO> getQubeFindings(UUID qubeId);
 
+    List<ScanFindingResponseDTO> getQubeFindings(UUID qubeId, String scanner);
+
     ScanFindingResponseDTO getFindingById(UUID findingId);
 
     List<ScanFindingResponseDTO> getScanFindings(UUID jobId);
+
+    List<ScanFindingResponseDTO> getScanFindings(UUID jobId, String scanner);
 
     List<ScanToolRunResponseDTO> getScanToolRuns(UUID jobId);
 
     List<ScanLogResponseDTO> getScanLogs(UUID jobId);
 
+    List<ScanLogResponseDTO> getScanLogs(UUID jobId, String scanner);
+
     List<ScanLogResponseDTO> getQubeLogs(UUID qubeId);
+
+    List<ScanLogResponseDTO> getQubeLogs(UUID qubeId, String scanner);
 }

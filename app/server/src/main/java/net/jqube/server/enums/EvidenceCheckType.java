@@ -1,0 +1,13 @@
+package net.jqube.server.enums;
+
+public enum EvidenceCheckType {
+    SYNTAX_SCOPE,
+    SECURITY_RESCAN,
+    BUILD_VERIFICATION,
+    REGRESSION_TESTS,
+    ROOT_CAUSE_VERIFICATION,
+    SCA_DEPENDENCY_CHECK,
+    SECRET_SCAN,
+    DAST_API_VERIFICATION,
+    IAC_CONFIG_CHECK
+}

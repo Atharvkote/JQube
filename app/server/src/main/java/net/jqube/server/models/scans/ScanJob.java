@@ -16,16 +16,6 @@ import java.util.UUID;
 @Entity
 @Table(
         name = "scan_jobs",
-        uniqueConstraints = {
-                @UniqueConstraint(
-                        name = "uk_scan_jobs_qube_repo_commit",
-                        columnNames = {
-                                "qube_id",
-                                "repository_id",
-                                "commit_sha"
-                        }
-                )
-        },
         indexes = {
                 @Index(
                         name = "idx_scan_jobs_qube",
@@ -136,6 +126,37 @@ public class ScanJob extends Auditable {
             length = 1000
     )
     private String resultLocation;
+
+    @Column(
+            name = "report_checksum",
+            length = 64
+    )
+    private String reportChecksum;
+
+    @Column(
+            name = "schema_version",
+            length = 20
+    )
+    private String schemaVersion;
+
+    @Column(
+            name = "worker_id",
+            length = 100
+    )
+    private String workerId;
+
+    @Column(name = "lease_expires_at")
+    private Instant leaseExpiresAt;
+
+    @Column(name = "last_heartbeat_at")
+    private Instant lastHeartbeatAt;
+
+    @Column(
+            name = "max_attempts",
+            nullable = false
+    )
+    @Builder.Default
+    private Integer maxAttempts = 3;
 
     @Column(name = "started_at")
     private Instant startedAt;

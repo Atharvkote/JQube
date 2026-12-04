@@ -1,0 +1,3 @@
+docker/.env
+# Local environment files
+**/.env

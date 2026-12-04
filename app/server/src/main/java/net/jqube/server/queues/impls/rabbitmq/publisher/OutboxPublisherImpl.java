@@ -1,65 +1,100 @@
 package net.jqube.server.queues.impls.rabbitmq.publisher;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import net.jqube.server.enums.OutboxStatus;
+import net.jqube.server.configs.properties.RabbitMQProperties;
 import net.jqube.server.models.scans.OutboxEvent;
-import net.jqube.server.queues.publishers.EventPublisher;
 import net.jqube.server.queues.publishers.OutboxPublisher;
-import net.jqube.server.repositories.OutboxEventRepository;
-import org.springframework.amqp.AmqpException;
+import org.springframework.amqp.core.ReturnedMessage;
+import org.springframework.amqp.rabbit.connection.CorrelationData;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 
-@Component
 @Slf4j
+@Component
 @RequiredArgsConstructor
 public class OutboxPublisherImpl implements OutboxPublisher {
 
-    private final OutboxEventRepository outboxEventRepository;
+    private final OutboxClaimService outboxClaimService;
     private final RabbitTemplate rabbitTemplate;
-    private final EventPublisher eventPublisher;
+    private final RabbitMQProperties rabbitMQProperties;
     private final ObjectMapper objectMapper;
 
+    private final String publisherId = "outbox-publisher-" + UUID.randomUUID().toString().substring(0, 8);
+
     @Override
-    @Transactional
     public void publishPendingEvents() {
-        List<OutboxEvent> pendingEvents = outboxEventRepository.findTop100ByStatusOrderByCreatedAtAsc(OutboxStatus.PENDING);
-
-        for (OutboxEvent event : pendingEvents) {
-            try {
-                eventPublisher.publish(
-                        "jqube.scan.command",
-                        "scan.requested",
-                        objectMapper.readValue(event.getPayload(), Object.class)
-                );
-
-                event.setStatus(OutboxStatus.PUBLISHED);
-                event.setPublishedAt(java.time.Instant.now());
-                event.setLastError(null);
-                outboxEventRepository.save(event);
-
-                log.info("Outbox event published successfully: id={}, eventType={}", event.getId(), event.getEventType());
-            } catch (AmqpException e) {
-                event.setAttempts(event.getAttempts() + 1);
-                event.setLastError(e.getMessage());
-                event.setStatus(OutboxStatus.FAILED);
-                outboxEventRepository.save(event);
-
-                log.error("Failed to publish outbox event: id={}, eventType={}, error={}", event.getId(), event.getEventType(), e.getMessage(), e);
-            } catch (JsonProcessingException e) {
-                event.setAttempts(event.getAttempts() + 1);
-                event.setLastError("JSON parsing error: " + e.getMessage());
-                event.setStatus(OutboxStatus.FAILED);
-                outboxEventRepository.save(event);
-
-                log.error("Failed to parse outbox event payload: id={}, error={}", event.getId(), e.getMessage(), e);
-            }
+        // Step 1: Claim a batch atomically under a short database transaction
+        List<OutboxEvent> claimedEvents = outboxClaimService.claimBatch(publisherId, 50, 60);
+        if (claimedEvents.isEmpty()) {
+            return;
         }
+
+        // Step 2: Publish each event outside any database transaction
+        for (OutboxEvent event : claimedEvents) {
+            publishSingleEvent(event);
+        }
+    }
+
+    private void publishSingleEvent(OutboxEvent event) {
+        String exchange = rabbitMQProperties.getScanCommandExchange();
+        String routingKey = "VerificationRequested".equalsIgnoreCase(event.getEventType())
+                ? rabbitMQProperties.getVerificationRequestedRoutingKey()
+                : rabbitMQProperties.getScanRequestedRoutingKey();
+
+        CorrelationData correlationData = new CorrelationData(event.getId().toString());
+
+        try {
+            Object payloadObject = objectMapper.readValue(event.getPayload(), Object.class);
+
+            log.info("Publishing outbox event to RabbitMQ: id={}, exchange={}, routingKey={}, publisherId={}",
+                    event.getId(), exchange, routingKey, publisherId);
+
+            rabbitTemplate.convertAndSend(exchange, routingKey, payloadObject, correlationData);
+
+            // Await broker publisher confirmation (timeout after 5 seconds)
+            CorrelationData.Confirm confirm = correlationData.getFuture().get(5, TimeUnit.SECONDS);
+
+            if (confirm == null) {
+                log.warn("Broker confirmation timed out for eventId={}", event.getId());
+                outboxClaimService.recordFailure(event.getId(), "Publisher confirm timed out", false);
+                return;
+            }
+
+            // Check if broker returned the message as unroutable
+            ReturnedMessage returned = correlationData.getReturned();
+            if (returned != null) {
+                String returnReason = "Unroutable message: replyCode=" + returned.getReplyCode()
+                        + ", replyText=" + returned.getReplyText()
+                        + ", exchange=" + returned.getExchange()
+                        + ", routingKey=" + returned.getRoutingKey();
+                outboxClaimService.recordUnroutable(event.getId(), returnReason);
+                return;
+            }
+
+            if (confirm.isAck()) {
+                outboxClaimService.recordSuccess(event.getId());
+            } else {
+                String nackReason = confirm.getReason() != null ? confirm.getReason() : "Broker NACKed message";
+                log.warn("Broker NACK received for eventId={}: {}", event.getId(), nackReason);
+                outboxClaimService.recordFailure(event.getId(), nackReason, false);
+            }
+
+        } catch (Exception e) {
+            boolean permanent = OutboxRetryPolicy.isPermanentFailure(e);
+            log.error("Failed to publish outbox event: id={}, permanent={}, error={}",
+                    event.getId(), permanent, e.getMessage(), e);
+            outboxClaimService.recordFailure(event.getId(), e.getMessage(), permanent);
+        }
+    }
+
+    @Override
+    public int replayDeadLetteredEvents() {
+        return outboxClaimService.replayDeadLetteredEvents();
     }
 }

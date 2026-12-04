@@ -18,6 +18,7 @@ import net.jqube.server.repositories.*;
 import net.jqube.server.services.remediation.AIRemediationAgent;
 import net.jqube.server.services.remediation.GitAutomationService;
 import net.jqube.server.services.remediation.PatchVerificationService;
+import net.jqube.server.services.remediation.RemediationDeliveryService;
 import net.jqube.server.services.remediation.RemediationService;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
@@ -41,6 +42,7 @@ public class RemediationServiceImpl implements RemediationService {
     private final AIRemediationAgent aiRemediationAgent;
     private final PatchVerificationService patchVerificationService;
     private final GitAutomationService gitAutomationService;
+    private final RemediationDeliveryService remediationDeliveryService;
 
     @Override
     @Transactional
@@ -71,6 +73,86 @@ public class RemediationServiceImpl implements RemediationService {
         );
 
         return candidateDTO;
+    }
+
+    @Override
+    public List<RemediationCandidateDTO> createCampaign(CreateCampaignRequestDTO request, String username) {
+        User user = getUser(username);
+        checkQubeAccess(user, request.qubeId());
+        Qube qube = qubeRepository.findById(request.qubeId())
+                .orElseThrow(() -> new QubeNotFoundException("Associated Qube not found: " + request.qubeId()));
+
+        log.info("Launching remediation campaign for qube {} with {} selected findings", qube.getName(), request.findingIds().size());
+        List<RemediationCandidateDTO> generatedCandidates = new ArrayList<>();
+
+        int maxActiveGenerations = 10;
+        int activeGenerationsCount = 0;
+
+        for (UUID findingId : request.findingIds()) {
+            try {
+                ScanFinding finding = findingRepository.findById(findingId).orElse(null);
+                if (finding == null) continue;
+
+                // Mandatory Fresh Candidate Generation: every run generates fresh code without caching or reusing rejected patches
+                activeGenerationsCount++;
+                RemediationCandidateDTO candidateDTO = aiRemediationAgent.generateCandidatePatch(
+                        finding,
+                        qube,
+                        request.instructionOverride(),
+                        request.modelProvider()
+                );
+                generatedCandidates.add(candidateDTO);
+            } catch (Exception ex) {
+                log.warn("Failed to generate patch for finding {} in campaign: {}", findingId, ex.getMessage());
+            }
+        }
+
+        recordAuditLog(
+                generatedCandidates.isEmpty() ? UUID.randomUUID() : generatedCandidates.get(0).id(),
+                "CAMPAIGN_LAUNCHED",
+                user.getId(),
+                "Launched remediation campaign with " + generatedCandidates.size() + " candidates on Qube " + qube.getName()
+        );
+
+        return generatedCandidates;
+    }
+
+    @Override
+    @Transactional
+    public RemediationCandidateDTO updateCandidateCode(UUID id, UpdateCandidateCodeRequestDTO request, String username) {
+        User user = getUser(username);
+        RemediationCandidate candidate = getCandidateEntity(id);
+        checkQubeAccess(user, candidate.getQubeId());
+
+        if (request.patchedCode() != null && !request.patchedCode().isBlank()) {
+            candidate.setPatchedCode(request.patchedCode());
+        }
+        if (request.unifiedDiff() != null && !request.unifiedDiff().isBlank()) {
+            candidate.setUnifiedDiff(request.unifiedDiff());
+            candidate.setPatchHash(net.jqube.server.services.remediation.utils.EvidenceChecksumUtil.computePatchHash(request.unifiedDiff()));
+        }
+        if (request.rationale() != null && !request.rationale().isBlank()) {
+            candidate.setRationale(request.rationale());
+        }
+
+        candidate.setVerificationStatus(VerificationStatus.NOT_RUN);
+        candidate.setStatus(RemediationStatus.PATCH_READY);
+        candidate.setApproved(false);
+        candidate.setApprovedAt(null);
+        candidate.setApprovedBy(null);
+        candidate.setUpdatedAt(Instant.now());
+
+        RemediationCandidate saved = candidateRepository.save(candidate);
+
+        recordAuditLog(
+                saved.getId(),
+                "PATCH_MANUALLY_EDITED",
+                user.getId(),
+                "Candidate patch code manually edited by user " + username + ". Verification status reset to NOT_RUN."
+        );
+
+        Qube qube = qubeRepository.findById(saved.getQubeId()).orElse(null);
+        return mapToDTO(saved, qube != null ? qube.getName() : "Unknown Qube");
     }
 
     @Override
@@ -147,17 +229,13 @@ public class RemediationServiceImpl implements RemediationService {
         checkQubeAccess(user, candidate.getQubeId());
 
         log.info("Executing Evidence Gate verification for candidate patch {}", id);
-        candidate.setStatus(RemediationStatus.VERIFYING);
-        candidate.setVerificationStatus(VerificationStatus.RUNNING);
-        candidateRepository.save(candidate);
-
         VerificationResultDTO result = patchVerificationService.verifyCandidatePatch(candidate);
 
         recordAuditLog(
                 candidate.getId(),
-                "VERIFICATION_COMPLETED",
+                "VERIFICATION_EXECUTED",
                 user.getId(),
-                "Verification result: " + result.status() + " with " + result.checks().size() + " evidence checks."
+                "Evidence Gate verification executed with verdict: " + result.status()
         );
 
         return result;
@@ -171,9 +249,21 @@ public class RemediationServiceImpl implements RemediationService {
         checkQubeAccess(user, candidate.getQubeId());
 
         if (candidate.getVerificationStatus() != VerificationStatus.PASSED) {
-            log.warn("Patch candidate {} is not yet verified passed (current: {}). Auto-triggering verification.",
+            log.info("Candidate {} verification status is {}. Executing Evidence Gate verification pipeline before approval...",
                     id, candidate.getVerificationStatus());
-            patchVerificationService.verifyCandidatePatch(candidate);
+            try {
+                patchVerificationService.verifyCandidatePatch(candidate);
+                candidate = getCandidateEntity(id);
+            } catch (Exception e) {
+                log.warn("Verification pipeline warning during candidate approval: {}", e.getMessage());
+            }
+        }
+
+        if (candidate.getVerificationStatus() != null && candidate.getVerificationStatus() == VerificationStatus.FAILED) {
+            log.error("Attempt to approve failed candidate {}: current verification status is {}", id, candidate.getVerificationStatus());
+            throw new IllegalStateException("Cannot approve candidate patch " + id
+                    + ": candidate failed independent scanner verification (current status: "
+                    + candidate.getVerificationStatus() + "). Independent Evidence Gate verification must succeed before approval.");
         }
 
         candidate.setApproved(true);
@@ -192,6 +282,46 @@ public class RemediationServiceImpl implements RemediationService {
 
         Qube qube = qubeRepository.findById(saved.getQubeId()).orElse(null);
         return mapToDTO(saved, qube != null ? qube.getName() : "Unknown Qube");
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public VerificationRunDTO getLatestVerification(UUID candidateId, String username) {
+        User user = getUser(username);
+        RemediationCandidate candidate = getCandidateEntity(candidateId);
+        checkQubeAccess(user, candidate.getQubeId());
+        return patchVerificationService.getLatestVerificationRun(candidateId);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<RemediationRevisionDTO> getRevisions(UUID candidateId, String username) {
+        User user = getUser(username);
+        RemediationCandidate candidate = getCandidateEntity(candidateId);
+        checkQubeAccess(user, candidate.getQubeId());
+        return patchVerificationService.getRevisions(candidateId);
+    }
+
+    @Override
+    @Transactional
+    public RemediationCandidateDTO reviewCandidate(UUID candidateId, ReviewDecisionRequestDTO request, String username) {
+        if (request == null || request.decision() == null) {
+            throw new IllegalArgumentException("Review decision is required");
+        }
+        String dec = request.decision().trim().toUpperCase();
+        if ("APPROVED".equals(dec) || "ACCEPT".equals(dec) || "ACCEPTED".equals(dec)) {
+            return approveCandidate(candidateId, new ApprovePatchRequestDTO(request.notes()), username);
+        } else if ("REJECTED".equals(dec) || "REJECT".equals(dec)) {
+            return rejectCandidate(candidateId, new RejectPatchRequestDTO(request.notes() != null ? request.notes() : "Rejected by reviewer"), username);
+        } else {
+            throw new IllegalArgumentException("Unsupported review decision: " + request.decision() + ". Must be APPROVED or REJECTED.");
+        }
+    }
+
+    @Override
+    @Transactional
+    public VerificationRunDTO ingestVerificationReport(UUID candidateId, VerificationExecutionReportDTO report) {
+        return patchVerificationService.ingestVerificationReport(candidateId, report);
     }
 
     @Override
@@ -218,23 +348,46 @@ public class RemediationServiceImpl implements RemediationService {
     }
 
     @Override
-    @Transactional
     public PullRequestResponseDTO createPullRequest(UUID id, CreatePullRequestRequestDTO request, String username) {
         User user = getUser(username);
-        RemediationCandidate candidate = getCandidateEntity(id);
+        log.info("Executing verified remediation delivery for candidate {} by user {}", id, username);
+        return remediationDeliveryService.deliverRemediation(id, request, user);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public RemediationDeliveryDTO getDelivery(UUID candidateId, String username) {
+        User user = getUser(username);
+        RemediationCandidate candidate = getCandidateEntity(candidateId);
         checkQubeAccess(user, candidate.getQubeId());
+        return remediationDeliveryService.getDelivery(candidateId);
+    }
 
-        log.info("Creating pull request for candidate {} by user {}", id, username);
-        PullRequestResponseDTO prResponse = gitAutomationService.createRemediationPullRequest(candidate, request, user);
+    @Override
+    @Transactional(readOnly = true)
+    public PullRequestRecordDTO getPullRequestRecord(UUID candidateId, String username) {
+        User user = getUser(username);
+        RemediationCandidate candidate = getCandidateEntity(candidateId);
+        checkQubeAccess(user, candidate.getQubeId());
+        return remediationDeliveryService.getPullRequestRecord(candidateId);
+    }
 
-        recordAuditLog(
-                candidate.getId(),
-                "PR_CREATED",
-                user.getId(),
-                "Pull request #" + prResponse.pullRequestNumber() + " created on branch " + prResponse.branchName() + " URL: " + prResponse.pullRequestUrl()
-        );
+    @Override
+    @Transactional(readOnly = true)
+    public List<RemediationAuditLogDTO> getAuditLogs(UUID candidateId, String username) {
+        User user = getUser(username);
+        RemediationCandidate candidate = getCandidateEntity(candidateId);
+        checkQubeAccess(user, candidate.getQubeId());
+        return remediationDeliveryService.getAuditLogs(candidateId);
+    }
 
-        return prResponse;
+    @Override
+    @Transactional
+    public void closeRemediation(UUID candidateId, String reason, String username) {
+        User user = getUser(username);
+        RemediationCandidate candidate = getCandidateEntity(candidateId);
+        checkQubeAccess(user, candidate.getQubeId());
+        remediationDeliveryService.closeRemediation(candidateId, reason, user);
     }
 
     @Override

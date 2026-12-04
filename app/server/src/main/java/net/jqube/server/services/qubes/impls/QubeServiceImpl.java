@@ -37,6 +37,8 @@ import net.jqube.server.services.qubes.QubeService;
 import net.jqube.server.mappers.QubeMapper;
 import net.jqube.server.security.qube.QubeAuthorizationService;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 
@@ -44,6 +46,7 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 
 @Slf4j
@@ -60,6 +63,9 @@ public class QubeServiceImpl implements QubeService {
     private final GithubRepoService githubRepoService;
     private final QubeMapper qubeMapper;
     private final QubeAuthorizationService qubeAuthorizationService;
+
+    @Autowired(required = false)
+    private JdbcTemplate jdbcTemplate;
 
     @Override
     public ImportRepoResponseDTO importRepoFromGithubAndCreateQube(ImportRepoRequestDTO request) {
@@ -174,6 +180,7 @@ public class QubeServiceImpl implements QubeService {
                 .findAllByUserIdAndActiveTrue(currentUser.getId());
 
         return memberships.stream()
+                .filter(membership -> membership.getQube() != null && !Boolean.TRUE.equals(membership.getQube().getIsDeleted()))
                 .map(membership -> qubeMapper.toDTO(membership.getQube(), membership.getRole()))
                 .toList();
     }
@@ -215,7 +222,34 @@ public class QubeServiceImpl implements QubeService {
         log.info("Deleting qube: id={}", qubeId);
 
         User currentUser = getCurrentUser();
-        Qube qube = getActiveQubeEntity(qubeId);
+        Qube qube = qubeRepository.findById(qubeId).orElse(null);
+        if (qube == null) {
+            throw new QubeNotFoundException("Qube not found: " + qubeId);
+        }
+
+        // Idempotent delete: if already marked deleted, ensure cascade cleanup and return
+        if (Boolean.TRUE.equals(qube.getIsDeleted())) {
+            log.info("Qube is already deleted, ensuring cascade cleanup: id={}", qubeId);
+            if (!qube.getSlug().contains("-del-")) {
+                String suffix = "-del-" + UUID.randomUUID().toString().substring(0, 8);
+                String released = (qube.getSlug().length() + suffix.length() > 180)
+                        ? qube.getSlug().substring(0, 180 - suffix.length()) + suffix
+                        : qube.getSlug() + suffix;
+                qube.setSlug(released);
+                qubeRepository.save(qube);
+            }
+            if (jdbcTemplate != null) {
+                try {
+                    jdbcTemplate.update("DELETE FROM scan_findings WHERE qube_id = ?", qubeId);
+                    jdbcTemplate.update("DELETE FROM scan_jobs WHERE qube_id = ?", qubeId);
+                    jdbcTemplate.update("UPDATE qube_members SET active = FALSE WHERE qube_id = ?", qubeId);
+                } catch (Exception ex) {
+                    log.warn("Error cleaning up telemetry for already deleted qube {}: {}", qubeId, ex.getMessage());
+                }
+            }
+            return;
+        }
+
         QubeMember member = getActiveMember(qubeId, currentUser.getId());
 
         qubeAuthorizationService.requirePermission(member, QubeAuthorities.DELETE_QUBE);
@@ -224,7 +258,30 @@ public class QubeServiceImpl implements QubeService {
         qube.setDeletedAt(Instant.now());
         qube.setDeletedBy(currentUser.getId());
 
+        // Release the slug so the repository can be re-imported immediately
+        String suffix = "-del-" + UUID.randomUUID().toString().substring(0, 8);
+        String released = (qube.getSlug().length() + suffix.length() > 180)
+                ? qube.getSlug().substring(0, 180 - suffix.length()) + suffix
+                : qube.getSlug() + suffix;
+        qube.setSlug(released);
+
         qubeRepository.save(qube);
+
+        // Deactivate caller's active membership
+        member.setActive(false);
+        qubeMemberRepository.save(member);
+
+        // Cascade delete findings and scan jobs for the deleted Qube
+        if (jdbcTemplate != null) {
+            try {
+                int findingsDeleted = jdbcTemplate.update("DELETE FROM scan_findings WHERE qube_id = ?", qubeId);
+                int jobsDeleted = jdbcTemplate.update("DELETE FROM scan_jobs WHERE qube_id = ?", qubeId);
+                jdbcTemplate.update("UPDATE qube_members SET active = FALSE WHERE qube_id = ?", qubeId);
+                log.info("Cleaned up {} findings and {} jobs for deleted qube {}", findingsDeleted, jobsDeleted, qubeId);
+            } catch (Exception ex) {
+                log.warn("Error cleaning up telemetry for deleted qube {}: {}", qubeId, ex.getMessage());
+            }
+        }
 
         log.info("Qube soft-deleted successfully: id={}", qubeId);
     }
@@ -308,16 +365,38 @@ public class QubeServiceImpl implements QubeService {
             baseSlug = "qube";
         }
 
-        if (!qubeRepository.existsBySlugAndIsDeletedFalse(baseSlug)) {
+        // Check if an existing qube (active or soft-deleted) has this slug
+        Optional<Qube> existingBase = qubeRepository.findBySlug(baseSlug);
+        if (existingBase.isEmpty()) {
+            return baseSlug;
+        } else if (Boolean.TRUE.equals(existingBase.get().getIsDeleted())) {
+            // Free the slug from the soft-deleted qube so it can be re-used cleanly
+            Qube old = existingBase.get();
+            String suffix = "-del-" + UUID.randomUUID().toString().substring(0, 8);
+            String released = (old.getSlug().length() + suffix.length() > 180)
+                    ? old.getSlug().substring(0, 180 - suffix.length()) + suffix
+                    : old.getSlug() + suffix;
+            old.setSlug(released);
+            qubeRepository.saveAndFlush(old);
             return baseSlug;
         }
 
-        String slug = baseSlug;
         int counter = 1;
+        String slug;
 
         while (counter < QubeConstants.MAX_SLUG_GENERATION_ATTEMPTS) {
             slug = baseSlug + "-" + counter++;
-            if (!qubeRepository.existsBySlugAndIsDeletedFalse(slug)) {
+            Optional<Qube> match = qubeRepository.findBySlug(slug);
+            if (match.isEmpty()) {
+                return slug;
+            } else if (Boolean.TRUE.equals(match.get().getIsDeleted())) {
+                Qube old = match.get();
+                String suffix = "-del-" + UUID.randomUUID().toString().substring(0, 8);
+                String released = (old.getSlug().length() + suffix.length() > 180)
+                        ? old.getSlug().substring(0, 180 - suffix.length()) + suffix
+                        : old.getSlug() + suffix;
+                old.setSlug(released);
+                qubeRepository.saveAndFlush(old);
                 return slug;
             }
         }

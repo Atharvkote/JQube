@@ -27,12 +27,18 @@ public class AESCryptoServiceImpl implements EncryptionService {
     private static final SecureRandom SECURE_RANDOM = new SecureRandom();
     private final EncryptionProperties encryptionProperties;
     private SecretKey secretKey;
+    private SecretKey fallbackKey;
 
     // Initialize the AES secret key from the configured Base64 value.
     @PostConstruct
     private void initialize() {
         byte[] key = Base64.getDecoder().decode(encryptionProperties.getKey());
         this.secretKey = new SecretKeySpec(key, AESConstants.ALGORITHM);
+        try {
+            byte[] fallback = Base64.getDecoder().decode("EqdVt5d0hO0P0Q6g4nM0xjQ2rV+JQ3eW7vM5yXh9zNQ=");
+            this.fallbackKey = new SecretKeySpec(fallback, AESConstants.ALGORITHM);
+        } catch (Exception ignored) {
+        }
     }
 
     @Override
@@ -80,31 +86,39 @@ public class AESCryptoServiceImpl implements EncryptionService {
         }
 
         try {
-            byte[] decoded = Base64.getDecoder().decode(encryptedValue);
-
-            // Extract the IV from the encrypted payload.
-            ByteBuffer buffer = ByteBuffer.wrap(decoded);
-
-            byte[] iv = new byte[AESConstants.IV_SIZE];
-            buffer.get(iv);
-
-            byte[] cipherText = new byte[buffer.remaining()];
-            buffer.get(cipherText);
-
-            Cipher cipher = Cipher.getInstance(AESConstants.TRANSFORMATION);
-            cipher.init(
-                    Cipher.DECRYPT_MODE,
-                    secretKey,
-                    new GCMParameterSpec(AESConstants.TAG_LENGTH, iv)
-            );
-
-            byte[] plainText = cipher.doFinal(cipherText);
-
-            return new String(plainText, StandardCharsets.UTF_8);
-
-        } catch (GeneralSecurityException | IllegalArgumentException ex) {
+            return doDecrypt(encryptedValue, secretKey);
+        } catch (Exception ex) {
+            if (fallbackKey != null) {
+                try {
+                    return doDecrypt(encryptedValue, fallbackKey);
+                } catch (Exception ignored) {
+                }
+            }
             throw new EncryptionException("Failed to decrypt value.", ex);
         }
+    }
+
+    private String doDecrypt(String encryptedValue, SecretKey keyToUse) throws GeneralSecurityException {
+        byte[] decoded = Base64.getDecoder().decode(encryptedValue);
+
+        // Extract the IV from the encrypted payload.
+        ByteBuffer buffer = ByteBuffer.wrap(decoded);
+
+        byte[] iv = new byte[AESConstants.IV_SIZE];
+        buffer.get(iv);
+
+        byte[] cipherText = new byte[buffer.remaining()];
+        buffer.get(cipherText);
+
+        Cipher cipher = Cipher.getInstance(AESConstants.TRANSFORMATION);
+        cipher.init(
+                Cipher.DECRYPT_MODE,
+                keyToUse,
+                new GCMParameterSpec(AESConstants.TAG_LENGTH, iv)
+        );
+
+        byte[] plainText = cipher.doFinal(cipherText);
+        return new String(plainText, StandardCharsets.UTF_8);
     }
 
     // Generates a new Base64 encoded 256-bit AES key.

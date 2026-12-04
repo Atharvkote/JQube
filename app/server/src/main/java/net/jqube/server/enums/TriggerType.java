@@ -4,5 +4,7 @@ public enum TriggerType {
     MANUAL,
     WEBHOOK,
     CLI,
-    AUTO
+    AUTO,
+    POST_MERGE_VERIFICATION,
+    SCHEDULED
 }
