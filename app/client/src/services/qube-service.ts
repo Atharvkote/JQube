@@ -63,7 +63,13 @@ export const mapScanFindingToVulnerability = (f: any): Vulnerability => {
     })() : `// Finding detected at line ${f.lineStart || 1}`,
     secureCodeSuggestion: f.fixedVersion
       ? `Update dependencies in your build configuration to require ${f.fixedVersion}.`
-      : undefined
+      : undefined,
+    scanJobId: f.scanJobId || f.scanJob?.id,
+    qubeId: f.qubeId,
+    toolName: f.toolName || f.scanner,
+    ruleId: f.ruleId,
+    lineEnd: f.lineEnd || f.lineStart || 1,
+    rawFinding: f,
   };
 };
 
@@ -95,6 +101,9 @@ export const mapScanSummaryToScanHistoryItem = (s: any): ScanHistoryItem => {
 
   return {
     id: s.jobId || s.id,
+    qubeId: s.qubeId,
+    commitSha: s.commitSha,
+    branch: s.targetBranch || s.branch || s.defaultBranch,
     repository: s.qubeName || 'Unknown Qube',
     trigger: `${trig}${scanTypeStr}`,
     time: dateStr,
@@ -104,34 +113,145 @@ export const mapScanSummaryToScanHistoryItem = (s: any): ScanHistoryItem => {
   };
 };
 
+/**
+ * Safely checks if a security finding belongs to a specific Qube repository.
+ * Compares strictly by ID or non-empty trimmed repository names, avoiding any
+ * falsy or undefined-equality pitfalls.
+ */
+export const isFindingForQube = (finding: any, qube: any): boolean => {
+  if (!finding || !qube) return false;
+
+  // 1. Primary check: UUID match
+  const qId = qube.id ? String(qube.id).trim().toLowerCase() : '';
+  const fQubeId = finding.qubeId ? String(finding.qubeId).trim().toLowerCase() : '';
+  if (qId && fQubeId && qId === fQubeId) {
+    return true;
+  }
+
+  // 2. Secondary check: Name match (strict non-empty string comparison)
+  const qubeNames = [
+    qube.qubeName,
+    qube.repoName,
+    qube.name,
+    qube.fullName,
+    qube.repositoryFullName,
+    qube.repositoryName
+  ]
+    .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+    .map((n) => n.trim().toLowerCase());
+
+  const findingNames = [
+    finding.qubeName,
+    finding.repository,
+    finding.repoName,
+    finding.repositoryName
+  ]
+    .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+    .map((n) => n.trim().toLowerCase());
+
+  if (qubeNames.length === 0 || findingNames.length === 0) {
+    return false;
+  }
+
+  for (const q of qubeNames) {
+    for (const fn of findingNames) {
+      if (q === fn) return true;
+      if (q.endsWith('/' + fn) || fn.endsWith('/' + q)) return true;
+    }
+  }
+
+  return false;
+};
+
+/**
+ * Safely checks if a scan job belongs to a specific Qube repository.
+ */
+export const isScanForQube = (scan: any, qube: any): boolean => {
+  if (!scan || !qube) return false;
+
+  // 1. Primary check: UUID match
+  const qId = qube.id ? String(qube.id).trim().toLowerCase() : '';
+  const sQubeId = scan.qubeId ? String(scan.qubeId).trim().toLowerCase() : '';
+  if (qId && sQubeId && qId === sQubeId) {
+    return true;
+  }
+
+  // 2. Secondary check: Name match
+  const qubeNames = [
+    qube.qubeName,
+    qube.repoName,
+    qube.name,
+    qube.fullName,
+    qube.repositoryFullName
+  ]
+    .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+    .map((n) => n.trim().toLowerCase());
+
+  const scanNames = [
+    scan.qubeName,
+    scan.repository,
+    scan.repoName,
+    scan.repositoryName
+  ]
+    .filter((n): n is string => typeof n === 'string' && n.trim().length > 0)
+    .map((n) => n.trim().toLowerCase());
+
+  if (qubeNames.length === 0 || scanNames.length === 0) {
+    return false;
+  }
+
+  for (const q of qubeNames) {
+    for (const sn of scanNames) {
+      if (q === sn) return true;
+      if (q.endsWith('/' + sn) || sn.endsWith('/' + q)) return true;
+    }
+  }
+
+  return false;
+};
+
 export const qubeService = {
   /**
    * Fetch all GitHub repositories available for the authenticated user.
    */
   async getGithubRepositories(): Promise<{ repos: GithubRepo[], stats: { public: number, private: number } }> {
-    const response = await api.get('/github/repos');
-    const rawRepos = response.data.data || [];
-    
-    const mappedRepos: GithubRepo[] = rawRepos.map((r: any) => ({
-      ...r,
-      owner: r.owner?.login || '',
-      private: r.private,
-      visibility: r.private ? 'private' : 'public'
-    }));
+    try {
+      const response = await api.get('/github/repos');
+      const rawRepos = response.data?.data || [];
+      
+      const mappedRepos: GithubRepo[] = rawRepos.map((r: any) => ({
+        ...r,
+        full_name: r.full_name || r.fullName || `${r.owner?.login || ''}/${r.name}`,
+        owner: r.owner?.login || r.owner || '',
+        private: Boolean(r.private ?? r.privateRepository),
+        visibility: (r.private ?? r.privateRepository) ? 'private' : 'public',
+        default_branch: r.default_branch || r.defaultBranch || 'main',
+        updated_at: r.updated_at || r.updatedAt || new Date().toISOString(),
+      }));
 
-    const stats = {
-      public: mappedRepos.filter(r => !r.private).length,
-      private: mappedRepos.filter(r => r.private).length
-    };
+      const stats = {
+        public: mappedRepos.filter(r => !r.private).length,
+        private: mappedRepos.filter(r => r.private).length
+      };
 
-    const qubesResponse = await api.get('/qube');
-    const existingQubes = qubesResponse.data.data || [];
-    const importedFullNames = new Set(existingQubes.map((q: any) => q.repositoryFullName));
+      const qubesResponse = await api.get('/qube');
+      const existingQubes = qubesResponse.data?.data || [];
+      const importedFullNames = new Set(
+        existingQubes.map((q: any) => (q.repositoryFullName || q.fullName || q.qubeName || q.name || '').toLowerCase())
+      );
 
-    return {
-      repos: mappedRepos.filter((r) => !importedFullNames.has(r.full_name)),
-      stats
-    };
+      return {
+        repos: mappedRepos.filter((r) => {
+          const fn = (r.full_name || '').toLowerCase();
+          const n = (r.name || '').toLowerCase();
+          return !importedFullNames.has(fn) && !importedFullNames.has(n);
+        }),
+        stats
+      };
+    } catch (e: any) {
+      console.error('Failed to fetch github repos from backend:', e);
+      throw e;
+    }
   },
 
   /**
@@ -139,8 +259,8 @@ export const qubeService = {
    */
   async getAllRepositoriesWithQubes(): Promise<{ repos: GithubRepo[], qubes: Qube[] }> {
     const [ghResponse, qubes] = await Promise.all([
-      api.get('/github/repos').catch(() => ({ data: { data: [] } })),
-      qubeService.getAllQubes().catch(() => [])
+      api.get('/github/repos'),
+      qubeService.getAllQubes(),
     ]);
 
     const rawRepos = ghResponse.data?.data || [];
@@ -148,15 +268,22 @@ export const qubeService = {
     for (const q of qubes) {
       if (q.fullName) qubesMap.set(q.fullName.toLowerCase(), q);
       if (q.repoName) qubesMap.set(q.repoName.toLowerCase(), q);
+      if (q.qubeName) qubesMap.set(q.qubeName.toLowerCase(), q);
+      if ((q as any).name) qubesMap.set((q as any).name.toLowerCase(), q);
     }
 
     const mappedRepos: GithubRepo[] = rawRepos.map((r: any) => {
-      const q = qubesMap.get((r.full_name || '').toLowerCase()) || qubesMap.get((r.name || '').toLowerCase());
+      const fn = (r.full_name || r.fullName || `${r.owner?.login || ''}/${r.name}`).toLowerCase();
+      const n = (r.name || '').toLowerCase();
+      const q = qubesMap.get(fn) || qubesMap.get(n);
       return {
         ...r,
+        full_name: r.full_name || r.fullName || `${r.owner?.login || ''}/${r.name}`,
         owner: r.owner?.login || r.owner || '',
-        private: Boolean(r.private),
-        visibility: r.private ? 'private' : 'public',
+        private: Boolean(r.private ?? r.privateRepository),
+        visibility: (r.private ?? r.privateRepository) ? 'private' : 'public',
+        default_branch: r.default_branch || r.defaultBranch || 'main',
+        updated_at: r.updated_at || r.updatedAt || new Date().toISOString(),
         topics: Array.isArray(r.topics) && r.topics.length > 0 ? r.topics : undefined,
         license: r.license,
         stargazers_count: r.stargazers_count ?? r.stargazersCount ?? 0,
@@ -193,6 +320,46 @@ export const qubeService = {
     return rawQubes.map(mapQubeDtoToQube);
   },
 
+  async getQubes(): Promise<Qube[]> {
+    return this.getAllQubes();
+  },
+
+  async getQubeById(id: string): Promise<Qube | null> {
+    try {
+      const response = await api.get(`/qube/${id}`);
+      return response.data?.data ? mapQubeDtoToQube(response.data.data) : null;
+    } catch {
+      const all = await this.getAllQubes();
+      return all.find((q) => q.id === id) || null;
+    }
+  },
+
+  async createQube(payload: any): Promise<Qube> {
+    const response = await api.post('/qube/import', payload);
+    return mapQubeDtoToQube(response.data.data);
+  },
+
+  async triggerScan(id: string, options?: {
+    branch?: string;
+    commitSha?: string;
+    scanType?: string;
+    installCommand?: string;
+    buildCommand?: string;
+    runCommand?: string;
+    testCommand?: string;
+  }): Promise<any> {
+    const data = await this.startScan(
+      id,
+      options?.commitSha,
+      options?.scanType || 'ALL',
+      options?.installCommand,
+      options?.buildCommand,
+      options?.runCommand,
+      options?.testCommand
+    );
+    return data?.data || data;
+  },
+
   /**
    * Update editable fields of a Qube.
    */
@@ -211,10 +378,22 @@ export const qubeService = {
   /**
    * Start a new scan for a Qube.
    */
-  async startScan(id: string, commitSha?: string, scanType: string = 'ALL'): Promise<any> {
+  async startScan(
+    id: string,
+    commitSha?: string,
+    scanType: string = 'ALL',
+    installCommand?: string,
+    buildCommand?: string,
+    runCommand?: string,
+    testCommand?: string
+  ): Promise<any> {
     const response = await api.post(`/qubes/${id}/scans`, {
       commitSha: commitSha && commitSha !== '0000000' ? commitSha : 'HEAD',
-      scanType: scanType
+      scanType: scanType,
+      installCommand: installCommand?.trim() || undefined,
+      buildCommand: buildCommand?.trim() || undefined,
+      runCommand: runCommand?.trim() || undefined,
+      testCommand: testCommand?.trim() || undefined
     });
     return response.data;
   },
@@ -255,55 +434,115 @@ export const qubeService = {
    * Get all security findings across all user Qubes.
    */
   async getAllFindings(): Promise<any[]> {
-    const response = await api.get('/qubes/findings');
-    return response.data?.data || [];
+    try {
+      const response = await api.get('/qubes/findings');
+      return response.data?.data || [];
+    } catch {
+      const response = await api.get('/scans/findings');
+      return response.data?.data || [];
+    }
   },
 
   /**
    * Get security findings for a specific Qube.
    */
-  async getQubeFindings(qubeId: string): Promise<any[]> {
-    const response = await api.get(`/qubes/${qubeId}/findings`);
-    return response.data?.data || [];
+  async getQubeFindings(qubeId: string, scanner?: string): Promise<any[]> {
+    const query = scanner ? `?scanner=${encodeURIComponent(scanner)}` : '';
+    try {
+      const response = await api.get(`/qubes/${qubeId}/findings${query}`);
+      return response.data?.data || [];
+    } catch {
+      const response = await api.get(`/scans/${qubeId}/findings${query}`);
+      return response.data?.data || [];
+    }
   },
 
   /**
    * Get finding details by finding ID.
    */
   async getFindingById(findingId: string): Promise<any> {
-    const response = await api.get(`/qubes/findings/${findingId}`);
-    return response.data?.data;
+    try {
+      const response = await api.get(`/qubes/findings/${findingId}`);
+      return response.data?.data;
+    } catch {
+      const response = await api.get(`/scans/findings/${findingId}`);
+      return response.data?.data;
+    }
   },
 
   /**
    * Get security findings for a scan job.
    */
-  async getScanFindings(jobId: string): Promise<any[]> {
-    const response = await api.get(`/qubes/scans/${jobId}/findings`);
-    return response.data?.data || [];
+  async getScanFindings(jobId: string, scanner?: string): Promise<any[]> {
+    const query = scanner ? `?scanner=${encodeURIComponent(scanner)}` : '';
+    try {
+      const response = await api.get(`/scans/scans/${jobId}/findings${query}`);
+      return response.data?.data || [];
+    } catch {
+      const response = await api.get(`/qubes/scans/${jobId}/findings${query}`);
+      return response.data?.data || [];
+    }
   },
 
   /**
    * Get tool runs for a scan job.
    */
   async getScanToolRuns(jobId: string): Promise<any[]> {
-    const response = await api.get(`/qubes/scans/${jobId}/tools`);
-    return response.data?.data || [];
+    try {
+      const response = await api.get(`/scans/scans/${jobId}/tools`);
+      return response.data?.data || [];
+    } catch {
+      const response = await api.get(`/qubes/scans/${jobId}/tools`);
+      return response.data?.data || [];
+    }
   },
 
   /**
    * Get historical logs for a scan job.
    */
-  async getScanLogs(jobId: string): Promise<any[]> {
-    const response = await api.get(`/qubes/scans/${jobId}/logs`);
-    return response.data?.data || [];
+  async getScanLogs(jobId: string, scanner?: string): Promise<any[]> {
+    const query = scanner ? `?scanner=${encodeURIComponent(scanner)}` : '';
+    try {
+      const response = await api.get(`/scans/scans/${jobId}/logs${query}`);
+      return response.data?.data || [];
+    } catch {
+      const response = await api.get(`/qubes/scans/${jobId}/logs${query}`);
+      return response.data?.data || [];
+    }
   },
 
   /**
    * Get all historical logs for a Qube.
    */
-  async getQubeLogs(qubeId: string): Promise<any[]> {
-    const response = await api.get(`/qubes/${qubeId}/logs`);
+  async getQubeLogs(qubeId: string, scanner?: string): Promise<any[]> {
+    const query = scanner ? `?scanner=${encodeURIComponent(scanner)}` : '';
+    const response = await api.get(`/qubes/${qubeId}/logs${query}`);
     return response.data?.data || [];
+  },
+
+  /**
+   * Get complete repository codebase file tree for a Qube.
+   */
+  async getQubeTree(qubeId: string): Promise<Array<{ path: string; name: string; size: number }>> {
+    try {
+      const response = await api.get(`/qube/${qubeId}/tree`);
+      return response.data?.data || [];
+    } catch (e) {
+      console.warn('Failed to fetch qube file tree:', e);
+      return [];
+    }
+  },
+
+  /**
+   * Get raw file content from repository workspace.
+   */
+  async getQubeFileContent(qubeId: string, path: string): Promise<string> {
+    try {
+      const response = await api.get(`/qube/${qubeId}/file`, { params: { path } });
+      return response.data?.data?.content || '';
+    } catch (e) {
+      console.warn('Failed to fetch qube file content:', e);
+      return '';
+    }
   },
 };

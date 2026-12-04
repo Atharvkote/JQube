@@ -47,11 +47,20 @@ export interface Vulnerability {
   recommendation: string;
   codeSnippet: string;
   secureCodeSuggestion?: string;
+  scanJobId?: string;
+  qubeId?: string;
+  toolName?: string;
+  ruleId?: string;
+  lineEnd?: number;
+  rawFinding?: any;
 }
 
 // scan history / record
 export interface ScanHistoryItem {
   id: string;
+  qubeId?: string;
+  commitSha?: string;
+  branch?: string;
   repository: string;
   trigger: string;
   time: string;
@@ -243,12 +252,13 @@ export interface RemediationResponse {
 // pr creation
 export interface PullRequestPayload {
   vulnerabilityId: string;
-  owner: string;
-  repo: string;
-  filePath: string;
-  fixedCode: string;
-  commitMessage: string;
-  prTitle: string;
+  owner?: string;
+  repo?: string;
+  filePath?: string;
+  fixedCode?: string;
+  commitMessage?: string;
+  prTitle?: string;
+  branchName?: string;
 }
 
 export interface PullRequestResponse {
@@ -429,9 +439,25 @@ export interface Qube {
   status: QubeStatus;
   createdAt: string;
   updatedAt: string;
+  name?: string;
+  repositoryUrl?: string;
+  cloneUrl?: string;
+  targetBranch?: string;
+}
+
+export interface CreateQubeDTO {
+  repositoryIdentifier: string;
+  name: string;
+  targetBranch?: string;
+  webhookEnabled?: boolean;
+  autoScanEnabled?: boolean;
+  aiRemediationEnabled?: boolean;
+  qubeName?: string;
 }
 
 export interface UpdateQubeDTO {
   qubeName: string;
   description: string;
 }
+
+export * from './error';

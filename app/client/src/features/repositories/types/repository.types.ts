@@ -1,0 +1,16 @@
+export const LANG_COLORS: Record<string, string> = {
+  TypeScript: '#3178C6',
+  JavaScript: '#F1E05A',
+  Python: '#3572A5',
+  Java: '#E76F00',
+  Go: '#00ADD8',
+  Rust: '#DEA584',
+  HTML: '#E34C26',
+  CSS: '#563D7C',
+  Shell: '#89E051',
+  Ruby: '#CC342D',
+  PHP: '#777BB4',
+  'C++': '#F34B7D',
+  'C#': '#239120',
+  Markdown: '#71717A',
+};
